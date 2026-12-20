@@ -1,0 +1,20 @@
+version: 2
+updates:
+    - package-ecosystem: npm
+      directory: /
+      schedule:
+          interval: weekly
+      open-pull-requests-limit: 3
+      groups:
+          dev-dependencies:
+              dependency-type: development
+      ignore:
+          # pi's extension API is pinned on purpose: peerDependencies are `*`, so a bump here is a
+          # decision to re-verify against a new host, not a routine update.
+          - dependency-name: "@earendil-works/*"
+            update-types: ["version-update:semver-minor", "version-update:semver-major"]
+
+    - package-ecosystem: github-actions
+      directory: /
+      schedule:
+          interval: monthly

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+    - name: Security vulnerability
+      url: https://github.com/panicDev/pi-inferhub/security/advisories/new
+      about: Report privately. Do not open a public issue for a security problem.
+    - name: Question or usage help
+      url: https://github.com/panicDev/pi-inferhub/blob/master/README.md
+      about: The README documents the catalog rules, the dashboard, and the status line settings.

@@ -5,6 +5,14 @@
   "type": "module",
   "license": "MIT",
   "author": "Musthofa Ali Ubaed",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/panicDev/pi-inferhub.git"
+  },
+  "homepage": "https://github.com/panicDev/pi-inferhub#readme",
+  "bugs": {
+    "url": "https://github.com/panicDev/pi-inferhub/issues"
+  },
   "keywords": [
     "pi-package",
     "pi-extension",

@@ -1,0 +1,62 @@
+name: Feature request
+description: A new surface, a new fact, or a behavior change.
+title: "[feature] "
+labels: ["enhancement"]
+body:
+    - type: markdown
+      attributes:
+          value: |
+              The extension stays small on purpose: one provider, one dashboard, no runtime dependency.
+              Requests that add a dependency, a background service, or a second footer component will be declined
+              unless the case is strong.
+
+    - type: textarea
+      id: problem
+      attributes:
+          label: The problem
+          description: What are you unable to do today? Describe the task, not the implementation.
+          placeholder: I cannot tell which provider a failure code came from without opening the InferHub web app.
+      validations:
+          required: true
+
+    - type: textarea
+      id: proposal
+      attributes:
+          label: What you would like
+          description: The smallest change that solves it. A new column, a new key, a new setting.
+      validations:
+          required: true
+
+    - type: dropdown
+      id: surface
+      attributes:
+          label: Which surface
+          options:
+              - The /inferhub dashboard
+              - The status line in the footer
+              - /inferhub status
+              - Model catalog or routing
+              - Settings
+              - Something new
+      validations:
+          required: true
+
+    - type: textarea
+      id: alternatives
+      attributes:
+          label: Alternatives you tried
+          description: An existing key, an environment variable, a shell alias, the InferHub web app.
+      validations:
+          required: false
+
+    - type: checkboxes
+      id: confirms
+      attributes:
+          label: Constraints
+          options:
+              - label: My request can be met without adding a runtime dependency.
+                required: false
+              - label: My request can be met without a footer component that competes with the host's own footer.
+                required: false
+              - label: I searched the existing issues and the README for this already.
+                required: true

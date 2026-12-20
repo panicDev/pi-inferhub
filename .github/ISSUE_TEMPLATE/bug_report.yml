@@ -1,0 +1,101 @@
+name: Bug report
+description: Something rendered wrong, crashed, or fetched nothing.
+title: "[bug] "
+labels: ["bug"]
+body:
+    - type: markdown
+      attributes:
+          value: |
+              Do not paste an API key, a bearer token, or a raw account response. Redact before you attach anything.
+              A security problem belongs in a private advisory, not here.
+
+    - type: textarea
+      id: what-happened
+      attributes:
+          label: What happened
+          description: One or two sentences. What did you see, and what did you expect instead?
+          placeholder: The /inferhub balance line shows $0.00 while the InferHub web app shows the real balance.
+      validations:
+          required: true
+
+    - type: dropdown
+      id: surface
+      attributes:
+          label: Where
+          multiple: true
+          options:
+              - The /inferhub dashboard
+              - The status line in the footer
+              - /inferhub status
+              - Model list or model selection
+              - Model refresh or the catalog
+              - Installation or loading the extension
+      validations:
+          required: true
+
+    - type: textarea
+      id: steps
+      attributes:
+          label: Steps to reproduce
+          placeholder: |
+              1. INFERHUB_API_KEY=... pi -e ./index.ts
+              2. Run /inferhub 7d
+              3. Press ] to widen the range
+      validations:
+          required: true
+
+    - type: input
+      id: version
+      attributes:
+          label: Extension version
+          description: Output of `npm ls @ubeds/pi-inferhub -g`, or the version you installed.
+          placeholder: 0.1.0
+      validations:
+          required: true
+
+    - type: input
+      id: pi-version
+      attributes:
+          label: pi version
+          description: Output of `pi --version`.
+          placeholder: 1.10.0
+      validations:
+          required: true
+
+    - type: input
+      id: node-version
+      attributes:
+          label: Node version and OS
+          placeholder: v22.19.0 on macOS 15.2
+      validations:
+          required: true
+
+    - type: input
+      id: terminal
+      attributes:
+          label: Terminal
+          description: Name and version. Keyboard handling differs between terminals, so this matters for key bugs.
+          placeholder: Ghostty 1.1.3, or Kitty 0.39, or iTerm2 3.5
+      validations:
+          required: false
+
+    - type: textarea
+      id: output
+      attributes:
+          label: Error output
+          description: The failing line, a stack trace, or a screen capture pasted as text. Redact keys and account data.
+          render: text
+      validations:
+          required: false
+
+    - type: checkboxes
+      id: confirms
+      attributes:
+          label: Before submitting
+          options:
+              - label: I removed every API key, token, and personal account number from this report.
+                required: true
+              - label: I checked the README for the documented behavior of this surface.
+                required: true
+              - label: I searched the existing issues for the same symptom.
+                required: true

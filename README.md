@@ -1,11 +1,21 @@
 # @ubeds/pi-inferhub
 
+[![npm version](https://img.shields.io/npm/v/@ubeds/pi-inferhub.svg)](https://www.npmjs.com/package/@ubeds/pi-inferhub)
+[![CI](https://github.com/panicDev/pi-inferhub/actions/workflows/ci.yml/badge.svg)](https://github.com/panicDev/pi-inferhub/actions/workflows/ci.yml)
+[![license](https://img.shields.io/npm/l/@ubeds/pi-inferhub.svg)](LICENSE)
+
 InferHub provider with a live model catalog for [pi](https://github.com/earendil-works/pi).
 
 Adopted from [`@deathbeam/pi-inferhub`](https://github.com/deathbeam/pi-packages/tree/main/packages/pi-inferhub) (MIT),
 with the catalog-refresh helpers vendored so the extension has no runtime dependency besides pi itself.
 
 Set `INFERHUB_API_KEY`, or store an `api_key` credential for the `inferhub` provider.
+
+## Requirements
+
+- pi, with package installation enabled.
+- Node `>=22.19.0`. ESM only, no build step: pi loads `index.ts` directly.
+- An InferHub API key.
 
 ## Installation
 
@@ -146,7 +156,20 @@ numbers into terminal text, `src/usage-view.ts` is the dashboard, and `src/statu
 fact. `test/fixtures/` holds one synthetic response per endpoint, shaped like the real one down to every field, so the
 view tests render a fixed screen without depending on an account; `test/` and `verify/` are unpublished.
 
-## Attribution
+## Contributing
 
-`index.ts`, `test/inferhub.test.ts` and `src/catalog.ts` derive from `deathbeam/pi-packages` at commit
-`af2e3b56dab7429d111aed26d5e21d1c6db3accc`, MIT licensed. See `LICENSE`.
+Bug reports and pull requests go to [Issues](https://github.com/panicDev/pi-inferhub/issues) and
+[Pull requests](https://github.com/panicDev/pi-inferhub/pulls). [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, the
+checks CI runs, and the rules that are easy to break. Security problems go through
+[SECURITY.md](SECURITY.md), never a public issue.
+
+The extension stays small on purpose: one provider, one dashboard, no runtime dependency beyond pi.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
+
+`index.ts`, `test/inferhub.test.ts` and `src/catalog.ts` derive from
+[`deathbeam/pi-packages`](https://github.com/deathbeam/pi-packages) at commit
+`af2e3b56dab7429d111aed26d5e21d1c6db3accc`, MIT licensed, copyright Tomas Slusny. The rest is copyright Musthofa Ali
+Ubaed.

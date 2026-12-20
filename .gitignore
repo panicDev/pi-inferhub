@@ -3,3 +3,7 @@ node_modules/
 *.log
 .env
 *.tgz
+
+coverage/
+*.tsbuildinfo
+.DS_Store
