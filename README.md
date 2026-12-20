@@ -1,4 +1,4 @@
-# @ubed/pi-inferhub
+# @ubeds/pi-inferhub
 
 InferHub provider with a live model catalog for [pi](https://github.com/earendil-works/pi).
 
@@ -12,8 +12,8 @@ Set `INFERHUB_API_KEY`, or store an `api_key` credential for the `inferhub` prov
 From npm:
 
 ```sh
-pi install npm:@ubed/pi-inferhub@0.1.0   # pinned
-pi install npm:@ubed/pi-inferhub         # tracks the newest release
+pi install npm:@ubeds/pi-inferhub@0.1.0  # pinned
+pi install npm:@ubeds/pi-inferhub        # tracks the newest release
 ```
 
 From a checkout:
