@@ -7,7 +7,7 @@
 | 0.1.x   | :white_check_mark: |
 | < 0.1   | :x:                |
 
-The extension is published from this repository, so the newest npm release and `master` are the two things under
+The extension is published from this repository, so the newest npm release and `main` are the two things under
 maintenance.
 
 ## Reporting a vulnerability
