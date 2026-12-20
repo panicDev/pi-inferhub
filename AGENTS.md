@@ -36,7 +36,7 @@ Run `npm run check` and `npm test` after a change. Prettier is the style authori
 - Import with an explicit `.ts` extension (`allowImportingTsExtensions` is on, `moduleResolution: bundler`).
 - Add every new runtime file to the `files` array in `package.json`, or it never ships.
 - Keep catalog semantics under test. Alias merging, combo routing, cheapest-price and fallback-limit rules are the product; `test/inferhub.test.ts` pins them.
-- Drive the dashboard through `usageView` in tests, never through a hand-built line. `test/usage-view.test.ts` renders the real view against `test/fixtures`, so a screen assertion is a snapshot of the API.
+- Drive the dashboard through `usageView` in tests, never through a hand-built line. `test/usage-view.test.ts` renders the real view against `test/fixtures`, so a screen assertion pins how the view reads the API's own aggregates.
 - Keep every figure in the fixtures consistent with the API's own aggregates. The failure rate divides the API's failure total by the unfiltered range total, the code breakdown counts only the newest 100 failed rows, and `Avg/hit` follows `eligibleCachedTokens`, not all cached tokens.
 - Send printable keys down the `matchesKey` path in any code that reads terminal input. `data === "c"` works in a legacy terminal and silently fails under the Kitty keyboard protocol, where `c` arrives as `\x1b[99u`.
 - Assert what a render produced, not that it fit the terminal. `render()` ends in `clip()`, so a width assertion passes on output that was truncated to nothing.

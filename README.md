@@ -9,6 +9,15 @@ Set `INFERHUB_API_KEY`, or store an `api_key` credential for the `inferhub` prov
 
 ## Installation
 
+From npm:
+
+```sh
+pi install npm:@ubed/pi-inferhub@0.1.0   # pinned
+pi install npm:@ubed/pi-inferhub         # tracks the newest release
+```
+
+From a checkout:
+
 ```sh
 pi install ./  # from this directory
 ```
@@ -134,8 +143,8 @@ pi -e ./index.ts   # then /inferhub
 `index.ts` is the extension entry and the file `pi.extensions` names. `src/catalog.ts` holds the vendored
 catalog-refresh helpers. `src/usage-api.ts` fetches and normalizes the usage endpoints, `src/usage-format.ts` turns
 numbers into terminal text, `src/usage-view.ts` is the dashboard, and `src/status-line.ts` builds and polls the footer
-fact. `test/fixtures/` holds one real snapshot of each endpoint, so the view tests render a fixed screen; `test/` and
-`verify/` are unpublished.
+fact. `test/fixtures/` holds one synthetic response per endpoint, shaped like the real one down to every field, so the
+view tests render a fixed screen without depending on an account; `test/` and `verify/` are unpublished.
 
 ## Attribution
 

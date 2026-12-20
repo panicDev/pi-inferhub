@@ -4,7 +4,16 @@
   "description": "InferHub provider with a live model catalog for Pi",
   "type": "module",
   "license": "MIT",
-  "private": true,
+  "author": "Musthofa Ali Ubaed",
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "inferhub",
+    "provider"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=22.19.0"
   },
@@ -22,7 +31,8 @@
   "scripts": {
     "test": "vitest --run",
     "check": "tsc --noEmit",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "prepublishOnly": "npm run check && npm test"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
