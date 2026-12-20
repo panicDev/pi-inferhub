@@ -1,0 +1,46 @@
+{
+  "object": "account.usage",
+  "currency": "USDC",
+  "balance": {
+    "amount_usdc": "42.500000",
+    "updated_at": "2025-03-14T09:30:00Z"
+  },
+  "window": {
+    "kind": "7d",
+    "tz": "UTC",
+    "since": "2025-03-07T09:30:00Z",
+    "until": "2025-03-14T09:30:00Z",
+    "requests": 4000,
+    "prompt_tokens": 480000000,
+    "completion_tokens": 2000000,
+    "total_tokens": 482000000,
+    "spend_usdc": "8.250000"
+  },
+  "all_time": {
+    "requests": 50000,
+    "prompt_tokens": 3200000000,
+    "completion_tokens": 15000000,
+    "total_tokens": 3215000000,
+    "spend_usdc": "250.750000"
+  },
+  "session": {
+    "id": "h7mdpjz3hw4h3zk81kfmfzm7h9",
+    "requests": 120,
+    "prompt_tokens": 12000000,
+    "completion_tokens": 150000,
+    "total_tokens": 12150000,
+    "spend_usdc": "0.125000",
+    "since": "2025-03-14T08:00:00Z",
+    "until": "2025-03-14T09:29:00Z"
+  },
+  "top_model": {
+    "model": "ac/demo-model-large",
+    "requests": 18000,
+    "tokens": 1200000000,
+    "spend_usdc": "95.500000"
+  },
+  "cache": {
+    "cached": false,
+    "ttl_seconds": 30
+  }
+}

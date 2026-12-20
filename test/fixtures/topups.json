@@ -1,0 +1,72 @@
+[
+  {
+    "amountUsdc": "1.25000000",
+    "amountIdr": 20000,
+    "paymentMethod": "qris",
+    "status": "paid",
+    "createdAt": "2025-03-10T08:00:00.000Z"
+  },
+  {
+    "amountUsdc": "0.75000000",
+    "amountIdr": 12000,
+    "paymentMethod": "qris",
+    "status": "expired",
+    "createdAt": "2025-03-08T08:00:00.000Z"
+  },
+  {
+    "amountUsdc": "2.00000000",
+    "amountIdr": 32000,
+    "paymentMethod": "qris",
+    "status": "paid",
+    "createdAt": "2025-03-01T08:00:00.000Z"
+  },
+  {
+    "amountUsdc": "3.00000000",
+    "amountIdr": 48000,
+    "paymentMethod": "qris",
+    "status": "paid",
+    "createdAt": "2025-02-20T08:00:00.000Z"
+  },
+  {
+    "amountUsdc": "1.00000000",
+    "amountIdr": 16000,
+    "paymentMethod": "qris",
+    "status": "paid",
+    "createdAt": "2025-02-11T08:00:00.000Z"
+  },
+  {
+    "amountUsdc": "1.50000000",
+    "amountIdr": 24000,
+    "paymentMethod": "qris",
+    "status": "expired",
+    "createdAt": "2025-02-02T08:00:00.000Z"
+  },
+  {
+    "amountUsdc": "2.50000000",
+    "amountIdr": 40000,
+    "paymentMethod": "qris",
+    "status": "paid",
+    "createdAt": "2025-01-24T08:00:00.000Z"
+  },
+  {
+    "amountUsdc": "1.00000000",
+    "amountIdr": 16000,
+    "paymentMethod": "qris",
+    "status": "paid",
+    "createdAt": "2025-01-15T08:00:00.000Z"
+  },
+  {
+    "amountUsdc": "2.00000000",
+    "amountIdr": 32000,
+    "paymentMethod": "qris",
+    "status": "paid",
+    "createdAt": "2025-01-06T08:00:00.000Z"
+  },
+  {
+    "amountUsdc": "1.25000000",
+    "amountIdr": 20000,
+    "paymentMethod": "qris",
+    "status": "paid",
+    "createdAt": "2024-12-28T08:00:00.000Z"
+  }
+]

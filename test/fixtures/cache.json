@@ -1,0 +1,40 @@
+{
+  "rows": [
+    {
+      "label": "ac/demo-model-large",
+      "reqs": 3000,
+      "eligibleReqs": 1500,
+      "hitReqs": 1470,
+      "promptTokens": 800000,
+      "eligiblePromptTokens": 700000,
+      "cachedTokens": 660000,
+      "eligibleCachedTokens": 651000,
+      "cacheWriteTokens": 0
+    },
+    {
+      "label": "bt/demo-model-small",
+      "reqs": 1000,
+      "eligibleReqs": 500,
+      "hitReqs": 490,
+      "promptTokens": 200000,
+      "eligiblePromptTokens": 180000,
+      "cachedTokens": 170000,
+      "eligibleCachedTokens": 169000,
+      "cacheWriteTokens": 0
+    }
+  ],
+  "totals": {
+    "reqs": 4000,
+    "eligibleReqs": 2000,
+    "hitReqs": 1960,
+    "promptTokens": 1000000,
+    "eligiblePromptTokens": 880000,
+    "cachedTokens": 830000,
+    "eligibleCachedTokens": 820000,
+    "cacheWriteTokens": 0,
+    "hitRate": 0.9318181818181818,
+    "requestHitRate": 0.98,
+    "eligibilityRate": 0.5,
+    "avgCachedTokensPerHit": 418.3673469387755
+  }
+}

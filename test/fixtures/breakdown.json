@@ -1,0 +1,47 @@
+{
+  "byModel": [
+    {
+      "key": "demo-model-large-v1",
+      "label": "Demo Model Large V1",
+      "isAlias": true,
+      "reqs": 2200,
+      "inputTokens": 300000000,
+      "outputTokens": 900000,
+      "costUsdc": "4.800000",
+      "savedUsdc": "12.000000"
+    },
+    {
+      "key": "demo-model-small",
+      "label": "Demo Model Small",
+      "isAlias": true,
+      "reqs": 900,
+      "inputTokens": 90000000,
+      "outputTokens": 300000,
+      "costUsdc": "1.600000",
+      "savedUsdc": "3.500000"
+    }
+  ],
+  "byProvider": [
+    {
+      "providerLabel": "Acme Cloud",
+      "prefix": "ac",
+      "reqs": 2200,
+      "inputTokens": 300000000,
+      "outputTokens": 900000,
+      "costUsdc": "4.800000",
+      "savedUsdc": "12.000000"
+    },
+    {
+      "providerLabel": "Beta Labs",
+      "prefix": "bt",
+      "reqs": 900,
+      "inputTokens": 90000000,
+      "outputTokens": 300000,
+      "costUsdc": "1.600000",
+      "savedUsdc": "3.500000"
+    }
+  ],
+  "from": "2025-03-07T09:30:00.000Z",
+  "to": null,
+  "range": "7d"
+}
