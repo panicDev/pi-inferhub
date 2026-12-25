@@ -26,6 +26,17 @@ pi install npm:@ubeds/pi-inferhub@0.2.0  # pinned
 pi install npm:@ubeds/pi-inferhub        # tracks the newest release
 ```
 
+From GitHub, without going through npm:
+
+```sh
+pi install git:github.com/panicDev/pi-inferhub@v0.2.0  # pinned to a tag
+pi install git:github.com/panicDev/pi-inferhub@main    # follows the branch
+pi install https://github.com/panicDev/pi-inferhub     # the URL form works too
+```
+
+A git tag or commit is pinned, so `pi update --extensions` reconciles the checkout without moving the ref. Use
+`--local` / `-l` to write the package declaration to the project's `.pi/settings.json` instead of the global settings.
+
 From a checkout:
 
 ```sh
