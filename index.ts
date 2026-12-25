@@ -1,9 +1,12 @@
+import { join } from "node:path";
 import { catalogRefresh, fetchModelList, OPENAI_COMPAT, providerPersist } from "./src/catalog.ts";
+import { runDoctor } from "./src/doctor.ts";
 import { ANTHROPIC_URL, INFERENCE_URL, MANAGEMENT_URL } from "./src/endpoints.ts";
 import { readStatusConfig, startStatusLine, type StatusRunner } from "./src/status-line.ts";
 import { RANGES, type Range } from "./src/usage-api.ts";
 import { usageView } from "./src/usage-view.ts";
 import type { ThinkingLevel, ThinkingLevelMap } from "@earendil-works/pi-ai";
+import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type {
     ExtensionAPI,
     ExtensionCommandContext,
@@ -86,14 +89,29 @@ async function watchAccount(
         config,
         theme: context.ui.theme,
         setStatus: (text) => context.ui.setStatus("inferhub", text),
+        notify: (text, level) => context.ui.notify(text, level),
     });
     void runner.refresh(true);
     return runner;
 }
 
 /**
+ * `/inferhub doctor` answers whether the key, the stored catalog, the settings and every endpoint are healthy.
+ * It is explicit, so it is allowed to spend one request per endpoint.
+ */
+async function runDoctorCommand(pi: ExtensionAPI, context: ExtensionCommandContext): Promise<void> {
+    const apiKey = await context.modelRegistry.getApiKeyForProvider("inferhub");
+    const report = await runDoctor({
+        apiKey: apiKey ?? undefined,
+        settings: pi.getSettings(),
+        storePath: join(getAgentDir(), "models-store.json"),
+    });
+    context.ui.notify(report.lines.join("\n"), report.ok ? "info" : "warning");
+}
+
+/**
  * `/inferhub` opens the dashboard, `/inferhub status` answers the same question in one line without the screen,
- * and `/inferhub today|24h|7d|30d` opens the dashboard already on that range.
+ * `/inferhub doctor` checks the wiring, and `/inferhub today|24h|7d|30d` opens the dashboard already on that range.
  *
  * `status` works with the footer line switched off: it builds a one-shot runner for the answer and drops it, so
  * turning the line off hides the footer fact and nothing else.
@@ -104,7 +122,9 @@ async function runCommand(
     context: ExtensionCommandContext,
     status: () => StatusRunner | undefined,
 ): Promise<void> {
-    if (argument.trim().toLowerCase() !== "status") return openUsage(argument, context);
+    const choice = argument.trim().toLowerCase();
+    if (choice === "doctor") return runDoctorCommand(pi, context);
+    if (choice !== "status") return openUsage(argument, context);
     const existing = status();
     if (existing) {
         await existing.refresh(true);
@@ -279,10 +299,10 @@ export default function (pi: ExtensionAPI) {
 
     pi.registerCommand("inferhub", {
         description:
-            "InferHub balance, spend and cache rates: /inferhub [status|today|24h|7d|30d]. `status` prints one line without the dashboard.",
+            "InferHub balance, spend and cache rates: /inferhub [status|doctor|today|24h|7d|30d]. `status` prints one line without the dashboard; `doctor` checks the key, catalog, settings and endpoints.",
         getArgumentCompletions: (prefix) => {
             const typed = prefix.trim().toLowerCase();
-            const matches = ["status", ...RANGES].filter((choice) => choice.startsWith(typed));
+            const matches = ["status", "doctor", ...RANGES].filter((choice) => choice.startsWith(typed));
             return matches.length === 0 ? null : matches.map((choice) => ({ value: choice, label: choice }));
         },
         handler: (argument, context) => runCommand(pi, argument, context, () => status),

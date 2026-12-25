@@ -481,7 +481,7 @@ describe("status line", () => {
 
     /** The first poll is background work, so the assertion has to wait for it. */
     const published = (host: Host) =>
-        vi.waitFor(() => assert.deepEqual(host.statuses, ["$42.50 · 7d $8.25 · CH 93% · 6.3% fail · ses $0.13"]));
+        vi.waitFor(() => assert.deepEqual(host.statuses, ["$42.50 · 7d $8.25 · ~36d left · CH 93% · 6.3% fail"]));
 
     it("publishes the account to the footer when the session starts", async () => {
         serveStatus();
@@ -560,7 +560,7 @@ describe("status line", () => {
         await published(host);
         await installed.command.handler("status", host.ctx);
         assert.equal(host.notifications.length, 1);
-        assert.match(host.notifications[0]!.message, /^\$42\.50 · 7d \$8\.25 · CH 93% · 6\.3% fail/);
+        assert.match(host.notifications[0]!.message, /^\$42\.50 · 7d \$8\.25 · ~36d left · CH 93% · 6\.3% fail/);
         assert.equal(host.notifications[0]!.type, "info");
     });
 
@@ -584,16 +584,33 @@ describe("status line", () => {
         assert.equal(host.notifications[0]!.type, "warning");
     });
 
-    it("offers status beside the ranges in the completion list", async () => {
+    it("answers /inferhub doctor with a health report", async () => {
+        serveStatus();
+        const host = hostContext();
+        const installed = await install();
+        await installed.command.handler("doctor", host.ctx);
+        assert.equal(host.notifications.length, 1);
+        const text = host.notifications[0]!.message;
+        assert.match(text, /^InferHub doctor/);
+        assert.match(text, /✓ API key\s+present/);
+        assert.match(text, /Endpoints\s+7\/7 answered/);
+        assert.match(text, /\/v1\/me\/usage/);
+    });
+
+    it("offers status and doctor beside the ranges in the completion list", async () => {
         const installed = await install();
         const complete = (prefix: string) => installed.command.getArgumentCompletions(prefix);
         assert.deepEqual(
             complete("")?.map((entry: any) => entry.value),
-            ["status", "today", "24h", "7d", "30d"],
+            ["status", "doctor", "today", "24h", "7d", "30d"],
         );
         assert.deepEqual(
             complete("s")?.map((entry: any) => entry.value),
             ["status"],
+        );
+        assert.deepEqual(
+            complete("d")?.map((entry: any) => entry.value),
+            ["doctor"],
         );
         assert.equal(complete("x"), null);
     });

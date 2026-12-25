@@ -5,6 +5,18 @@ this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Budget guard in the footer line: `inferhub.statusline.lowBalanceUsd` and `highSpendUsd` turn the balance or the
+  range spend red when the threshold is crossed and show one notification, re-arming after recovery. The balance
+  turns amber at twice `lowBalanceUsd` as an early warning; only the red crossing notifies.
+- Runway projection: the dashboard Summary shows the burn per day and how many days the balance lasts at the selected
+  range's rate, and the footer line carries the same `~Nd left` fact (warning under seven days, error under three).
+- Cache savings in the Summary: a `Saved` line totals `savedUsdc` and shows how much of the no-cache bill cache
+  avoided, in the currency on screen.
+- `/inferhub doctor`: checks the API key, the stored catalog in `models-store.json`, the statusline settings (naming
+  ignored keys and clamped values), and probes each endpoint once with status and latency, as one notification.
+
 ## [0.1.0] - 2026-12-20
 
 First public release.
