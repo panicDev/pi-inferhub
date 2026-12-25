@@ -22,7 +22,7 @@ Set `INFERHUB_API_KEY`, or store an `api_key` credential for the `inferhub` prov
 From npm:
 
 ```sh
-pi install npm:@ubeds/pi-inferhub@0.1.0  # pinned
+pi install npm:@ubeds/pi-inferhub@0.2.0  # pinned
 pi install npm:@ubeds/pi-inferhub        # tracks the newest release
 ```
 

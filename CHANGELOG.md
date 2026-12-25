@@ -3,7 +3,7 @@
 Notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-25
 
 ### Added
 
@@ -16,6 +16,9 @@ this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   avoided, in the currency on screen.
 - `/inferhub doctor`: checks the API key, the stored catalog in `models-store.json`, the statusline settings (naming
   ignored keys and clamped values), and probes each endpoint once with status and latency, as one notification.
+- A Catalog tab in `/inferhub`: fetches `/v1/models` and `/api/combos` lazily when opened, lists models with their
+  input/output prices in USD or rupiah, discount against the official price, context window and reasoning levels, and
+  cycles sort (`s`: cheapest, discount, context, name) and filter (`f`: all, discounted, reasoning, combos).
 
 ## [0.1.0] - 2026-12-20
 
@@ -36,5 +39,6 @@ First public release.
   `inferhub.statusline`.
 - A refresh that fails to fetch never empties the catalog: it keeps the persisted models and writes nothing.
 
-[Unreleased]: https://github.com/panicDev/pi-inferhub/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/panicDev/pi-inferhub/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/panicDev/pi-inferhub/releases/tag/v0.2.0
 [0.1.0]: https://github.com/panicDev/pi-inferhub/releases/tag/v0.1.0
