@@ -1,0 +1,1728 @@
+<style>
+    /* ── InferHub status line canvas ─────────────────────────────────────────────
+   Self-contained fragment. All colour comes from the host app's CSS variables
+   with fallbacks, so it reads on a light and on a dark theme. Tone colours are
+   mixed with --foreground so they keep contrast in both.                        */
+    .ih {
+        --t-success: #16a34a;
+        --t-warning: #d97706;
+        --t-error: #dc2626;
+        --line-size: 15px;
+        --mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+        --sans: var(--font-sans, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
+        background: var(--background, #ffffff);
+        color: var(--foreground, #111827);
+        font-family: var(--sans);
+        font-size: 13.5px;
+        line-height: 1.5;
+        max-width: 920px;
+        margin: 0 auto;
+        padding: 22px 22px 28px;
+        -webkit-font-smoothing: antialiased;
+    }
+    .ih *,
+    .ih *::before,
+    .ih *::after {
+        box-sizing: border-box;
+    }
+
+    @supports (color: color-mix(in srgb, red, blue)) {
+        .ih {
+            --t-success: color-mix(in srgb, #12a150 70%, var(--foreground, #111827));
+            --t-warning: color-mix(in srgb, #e08e0b 72%, var(--foreground, #111827));
+            --t-error: color-mix(in srgb, #e5484d 72%, var(--foreground, #111827));
+        }
+    }
+
+    @media (max-width: 560px) {
+        .ih {
+            --line-size: 14px;
+            padding: 16px 14px 22px;
+        }
+    }
+
+    /* ── header ─────────────────────────────────────────────────────────────── */
+    .ih-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 14px;
+        flex-wrap: wrap;
+        margin-bottom: 18px;
+    }
+    .ih-title {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 650;
+        letter-spacing: -0.012em;
+    }
+    .ih-sub {
+        margin: 4px 0 0;
+        font-size: 12.5px;
+        color: var(--muted-foreground, #6b7280);
+        max-width: 62ch;
+    }
+    .ih-tag {
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted-foreground, #6b7280);
+        border: 1px solid var(--border, #e5e7eb);
+        border-radius: 999px;
+        padding: 3px 9px;
+        white-space: nowrap;
+    }
+
+    /* ── panels ─────────────────────────────────────────────────────────────── */
+    .ih .panel {
+        padding: 16px;
+        border-radius: calc(var(--radius, 10px) + 2px);
+    }
+    .ih .panel + .panel {
+        margin-top: 14px;
+    }
+    .ih .panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-bottom: 12px;
+    }
+    .ih .panel-title {
+        margin: 0;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+        color: var(--muted-foreground, #6b7280);
+    }
+    .ih hr {
+        border: 0;
+        border-top: 1px solid var(--border, #e5e7eb);
+        margin: 16px 0;
+        opacity: 0.9;
+    }
+
+    /* ── terminal strip ─────────────────────────────────────────────────────── */
+    .ih .term {
+        border: 1px solid var(--border, #e5e7eb);
+        border-radius: var(--radius, 10px);
+        background: var(--card, #f8fafc);
+        overflow: hidden;
+    }
+    .ih .term-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 8px 13px;
+        border-bottom: 1px solid var(--border, #e5e7eb);
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted-foreground, #6b7280);
+    }
+    .ih .term-meta {
+        white-space: nowrap;
+    }
+    .ih .term-meta b {
+        color: var(--foreground, #111827);
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+    }
+    .ih .term-body {
+        overflow-x: auto;
+        overflow-y: hidden;
+        padding: 18px 14px 12px;
+    }
+    .ih .term-inner {
+        position: relative;
+    }
+    .ih .strip {
+        position: relative;
+        height: 34px;
+        display: flex;
+        align-items: center;
+    }
+    .ih .line {
+        font-family: var(--mono);
+        font-size: var(--line-size);
+        line-height: 1;
+        white-space: pre;
+        letter-spacing: 0;
+    }
+    .ih .line .t-text {
+        color: var(--foreground, #111827);
+    }
+    .ih .line .t-dim {
+        color: var(--muted-foreground, #6b7280);
+    }
+    .ih .line .t-success {
+        color: var(--t-success);
+    }
+    .ih .line .t-warning {
+        color: var(--t-warning);
+    }
+    .ih .line .t-error {
+        color: var(--t-error);
+    }
+
+    .ih .cut {
+        position: absolute;
+        top: -10px;
+        bottom: -10px;
+        width: 0;
+        border-left: 1px dashed var(--primary, #2563eb);
+        opacity: 0.55;
+        pointer-events: none;
+    }
+    .ih .over {
+        position: absolute;
+        top: -10px;
+        bottom: -10px;
+        pointer-events: none;
+        /* a fixed six-column hatch right after the limit: honest at any width, without painting the whole
+           empty remainder red */
+        background: repeating-linear-gradient(
+            -45deg,
+            color-mix(in srgb, var(--t-error) 30%, transparent) 0 2px,
+            transparent 2px 7px
+        );
+        border-radius: 0 3px 3px 0;
+    }
+
+    /* ── ruler ──────────────────────────────────────────────────────────────── */
+    .ih .ruler {
+        position: relative;
+        height: 30px;
+        margin-top: 4px;
+        border-top: 1px solid var(--border, #e5e7eb);
+    }
+    .ih .tick {
+        position: absolute;
+        top: 0;
+        transform: translateX(-50%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        font-family: var(--mono);
+        font-size: 10px;
+        line-height: 1;
+        color: var(--muted-foreground, #6b7280);
+        font-variant-numeric: tabular-nums;
+    }
+    .ih .tick i {
+        display: block;
+        width: 1px;
+        height: 6px;
+        background: currentColor;
+        opacity: 0.45;
+    }
+    .ih .limit {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        display: flex;
+        align-items: flex-start;
+        gap: 3px;
+        padding-left: 4px;
+        font-family: var(--mono);
+        font-size: 10px;
+        line-height: 1;
+        color: var(--primary, #2563eb);
+        white-space: nowrap;
+    }
+    .ih .limit::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 0;
+        border-left: 1px solid currentColor;
+        opacity: 0.7;
+    }
+    /* the label sits on the tick row, so it paints its own card colour over any tick it covers */
+    .ih .limit span {
+        margin-top: 9px;
+        padding: 0 4px;
+        border-radius: 3px;
+        background: var(--card, #f8fafc);
+    }
+
+    /* ── hero footer ────────────────────────────────────────────────────────── */
+    .ih .hero-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-top: 12px;
+        padding-top: 12px;
+        border-top: 1px solid var(--border, #e5e7eb);
+    }
+    .ih .hint {
+        font-size: 12px;
+        color: var(--muted-foreground, #6b7280);
+    }
+    .ih .hint b {
+        color: var(--foreground, #111827);
+        font-weight: 600;
+        font-family: var(--mono);
+        font-size: 11.5px;
+    }
+    .ih .plain {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 10px;
+        background: var(--muted, #f1f5f9);
+        border-radius: calc(var(--radius, 10px) - 2px);
+        padding: 7px 8px 7px 11px;
+    }
+    .ih .plain code {
+        flex: 1;
+        min-width: 0;
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--foreground, #111827);
+        white-space: pre;
+        overflow-x: auto;
+        background: none;
+        border: 0;
+        padding: 0;
+    }
+
+    /* ── chips & buttons ────────────────────────────────────────────────────── */
+    .ih .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+    .ih .chip {
+        font-family: var(--sans);
+        font-size: 11.5px;
+        line-height: 1;
+        padding: 6px 9px;
+        border-radius: 999px;
+        border: 1px solid var(--border, #e5e7eb);
+        background: transparent;
+        color: var(--muted-foreground, #6b7280);
+        cursor: pointer;
+        transition:
+            color 0.12s,
+            border-color 0.12s,
+            background 0.12s;
+    }
+    .ih .chip:hover {
+        color: var(--foreground, #111827);
+        border-color: color-mix(in srgb, var(--foreground, #111827) 30%, var(--border, #e5e7eb));
+    }
+    .ih .chip:focus-visible {
+        outline: 2px solid var(--ring, var(--primary, #2563eb));
+        outline-offset: 1px;
+    }
+    .ih .chip[aria-pressed="true"],
+    .ih .chip.is-on {
+        color: var(--primary-foreground, #ffffff);
+        background: var(--primary, #2563eb);
+        border-color: transparent;
+    }
+
+    /* ── width control ──────────────────────────────────────────────────────── */
+    .ih .slider-row {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+    }
+    .ih input[type="range"] {
+        flex: 1;
+        min-width: 0;
+        accent-color: var(--primary, #2563eb);
+        height: 20px;
+    }
+    .ih .readout {
+        font-family: var(--mono);
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+        min-width: 58px;
+        text-align: right;
+        color: var(--foreground, #111827);
+    }
+    .ih .readout em {
+        font-style: normal;
+        color: var(--muted-foreground, #6b7280);
+        font-size: 11px;
+    }
+
+    /* ── fields ─────────────────────────────────────────────────────────────── */
+    .ih .fields {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+        gap: 12px 14px;
+    }
+    .ih .field {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        min-width: 0;
+    }
+    .ih .field > span {
+        font-size: 10.5px;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+        color: var(--muted-foreground, #6b7280);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .ih .field > span em {
+        font-style: normal;
+        letter-spacing: 0;
+        text-transform: none;
+        opacity: 0.75;
+    }
+    /* a settings key keeps its camelCase: uppercasing `lowBalanceUsd` makes it unreadable */
+    .ih .field > span code {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0;
+        text-transform: none;
+        color: var(--foreground, #111827);
+        opacity: 0.8;
+    }
+    .ih input[type="number"],
+    .ih select {
+        width: 100%;
+        font-family: var(--sans);
+        font-size: 13px;
+        line-height: 1.2;
+        padding: 7px 9px;
+        border-radius: calc(var(--radius, 10px) - 4px);
+        border: 1px solid var(--border, #e5e7eb);
+        background: var(--background, #ffffff);
+        color: var(--foreground, #111827);
+        font-variant-numeric: tabular-nums;
+    }
+    .ih input[type="number"]:focus-visible,
+    .ih select:focus-visible {
+        outline: 2px solid var(--ring, var(--primary, #2563eb));
+        outline-offset: 1px;
+    }
+    .ih input[type="number"]:disabled,
+    .ih select:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+    }
+
+    /* ── toggles ────────────────────────────────────────────────────────────── */
+    .ih .toggles {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+        gap: 8px 16px;
+    }
+    .ih .toggle {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        font-size: 12.5px;
+        cursor: pointer;
+        color: var(--foreground, #111827);
+    }
+    .ih .toggle input {
+        margin: 2px 0 0;
+        accent-color: var(--primary, #2563eb);
+        width: 14px;
+        height: 14px;
+        flex: none;
+    }
+    .ih .toggle em {
+        display: block;
+        font-style: normal;
+        font-size: 11.5px;
+        color: var(--muted-foreground, #6b7280);
+    }
+
+    /* ── ladder + legend row ────────────────────────────────────────────────── */
+    .ih .split {
+        display: grid;
+        grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+        gap: 14px;
+        margin-top: 14px;
+        align-items: start;
+    }
+    @media (max-width: 760px) {
+        .ih .split {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+    .ih .ladder {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+    .ih .lad {
+        display: grid;
+        grid-template-columns: 22px minmax(96px, 1.1fr) 1fr 34px 68px;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 6px;
+        border-radius: 6px;
+        font-size: 12px;
+    }
+    .ih .lad + .lad {
+        border-top: 1px solid color-mix(in srgb, var(--border, #e5e7eb) 55%, transparent);
+    }
+    .ih .lad-n {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        color: var(--muted-foreground, #6b7280);
+        font-variant-numeric: tabular-nums;
+    }
+    .ih .lad-name {
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--foreground, #111827);
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        min-width: 0;
+    }
+    .ih .lad-name em {
+        font-style: normal;
+        font-size: 10.5px;
+        color: var(--muted-foreground, #6b7280);
+    }
+    .ih .lad-key {
+        font-weight: 500;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .ih .lad-bar {
+        height: 5px;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--border, #e5e7eb) 70%, transparent);
+        overflow: hidden;
+    }
+    .ih .lad-bar i {
+        display: block;
+        height: 100%;
+        border-radius: 999px;
+        background: var(--primary, #2563eb);
+        opacity: 0.55;
+    }
+    .ih .lad-cols {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        text-align: right;
+        color: var(--muted-foreground, #6b7280);
+        font-variant-numeric: tabular-nums;
+    }
+    .ih .lad-state {
+        font-size: 10.5px;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        text-align: center;
+        padding: 3px 6px;
+        border-radius: 999px;
+        border: 1px solid transparent;
+        white-space: nowrap;
+    }
+    .ih .lad[data-state="kept"] .lad-state {
+        color: var(--muted-foreground, #6b7280);
+        background: transparent;
+        border-color: color-mix(in srgb, var(--border, #e5e7eb) 85%, transparent);
+    }
+    .ih .lad[data-state="next"] {
+        background: color-mix(in srgb, var(--primary, #2563eb) 7%, transparent);
+    }
+    .ih .lad[data-state="next"] .lad-state {
+        color: var(--primary, #2563eb);
+        background: color-mix(in srgb, var(--primary, #2563eb) 10%, transparent);
+        border-color: color-mix(in srgb, var(--primary, #2563eb) 32%, transparent);
+    }
+    .ih .lad[data-state="next"] .lad-bar i {
+        opacity: 0.9;
+    }
+    .ih .lad[data-state="dropped"] .lad-state {
+        color: var(--t-error);
+        background: color-mix(in srgb, var(--t-error) 12%, transparent);
+        border-color: color-mix(in srgb, var(--t-error) 28%, transparent);
+    }
+    .ih .lad[data-state="dropped"] .lad-name,
+    .ih .lad[data-state="dropped"] .lad-bar i {
+        opacity: 0.5;
+    }
+    .ih .lad[data-state="dropped"] .lad-key {
+        text-decoration: line-through;
+        text-decoration-thickness: 1px;
+        text-decoration-color: color-mix(in srgb, var(--t-error) 65%, transparent);
+    }
+    .ih .lad[data-state="absent"] .lad-state {
+        color: var(--muted-foreground, #6b7280);
+        border-color: var(--border, #e5e7eb);
+        border-style: dashed;
+    }
+    .ih .lad[data-state="absent"] .lad-name {
+        color: var(--muted-foreground, #6b7280);
+    }
+    .ih .lad[data-state="absent"] .lad-bar i {
+        opacity: 0.2;
+    }
+    @media (max-width: 520px) {
+        .ih .lad {
+            grid-template-columns: 20px minmax(84px, 1fr) 64px;
+        }
+        .ih .lad-bar,
+        .ih .lad-cols {
+            display: none;
+        }
+    }
+
+    /* ── drop trace: the widths the line passes through to reach this one ────── */
+    .ih .trace-wrap {
+        margin-top: 13px;
+        padding-top: 12px;
+        border-top: 1px solid color-mix(in srgb, var(--border, #e5e7eb) 55%, transparent);
+    }
+    .ih .trace-head {
+        font-size: 10.5px;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+        color: var(--muted-foreground, #6b7280);
+        margin-bottom: 7px;
+    }
+    .ih .trace {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px;
+    }
+    .ih .step {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 5px;
+        font-family: var(--mono);
+        font-size: 11.5px;
+        font-variant-numeric: tabular-nums;
+        line-height: 1;
+        padding: 5px 8px;
+        border-radius: 999px;
+        border: 1px solid var(--border, #e5e7eb);
+        background: transparent;
+        color: var(--foreground, #111827);
+        cursor: pointer;
+        transition:
+            border-color 0.12s,
+            background 0.12s,
+            color 0.12s;
+    }
+    .ih .step:hover {
+        border-color: color-mix(in srgb, var(--primary, #2563eb) 45%, var(--border, #e5e7eb));
+    }
+    .ih .step:focus-visible {
+        outline: 2px solid var(--ring, var(--primary, #2563eb));
+        outline-offset: 1px;
+    }
+    .ih .step[data-now="true"] {
+        background: var(--primary, #2563eb);
+        border-color: transparent;
+        color: var(--primary-foreground, #ffffff);
+    }
+    .ih .step small {
+        font-family: var(--sans);
+        font-size: 10px;
+        letter-spacing: 0.03em;
+        opacity: 0.72;
+    }
+    .ih .step[data-now="true"] small {
+        opacity: 0.85;
+    }
+    .ih .step[data-state="dropped"] {
+        color: var(--muted-foreground, #6b7280);
+    }
+    .ih .arrow {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--muted-foreground, #6b7280);
+        opacity: 0.7;
+    }
+    .ih .trace-none {
+        font-size: 11.5px;
+        color: var(--muted-foreground, #6b7280);
+    }
+
+    /* ── legend ─────────────────────────────────────────────────────────────── */
+    .ih .legend {
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+    }
+    .ih .leg {
+        display: grid;
+        grid-template-columns: 10px 58px 1fr;
+        align-items: baseline;
+        gap: 9px;
+        font-size: 12px;
+    }
+    .ih .leg-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        background: currentColor;
+        align-self: center;
+    }
+    .ih .leg-name {
+        font-family: var(--mono);
+        font-size: 11.5px;
+        font-weight: 600;
+    }
+    .ih .leg-what {
+        color: var(--muted-foreground, #6b7280);
+        line-height: 1.45;
+    }
+    .ih .leg-what b {
+        color: var(--foreground, #111827);
+        font-weight: 500;
+    }
+    .ih .tone-text {
+        color: var(--foreground, #111827);
+    }
+    .ih .tone-dim {
+        color: var(--muted-foreground, #6b7280);
+    }
+    .ih .tone-success {
+        color: var(--t-success);
+    }
+    .ih .tone-warning {
+        color: var(--t-warning);
+    }
+    .ih .tone-error {
+        color: var(--t-error);
+    }
+
+    .ih .note {
+        margin: 12px 0 0;
+        font-size: 11.5px;
+        line-height: 1.5;
+        color: var(--muted-foreground, #6b7280);
+    }
+    .ih .note code {
+        font-family: var(--mono);
+        font-size: 11px;
+        background: var(--muted, #f1f5f9);
+        border-radius: 4px;
+        padding: 1px 4px;
+        color: var(--foreground, #111827);
+    }
+
+    .ih .probe {
+        position: absolute;
+        visibility: hidden;
+        pointer-events: none;
+        white-space: pre;
+        font-family: var(--mono);
+        font-size: var(--line-size);
+        line-height: 1;
+        top: 0;
+        left: 0;
+    }
+</style>
+
+<div class="ih" id="ih-root">
+    <div class="ih-head">
+        <div>
+            <h1 class="ih-title">InferHub status line</h1>
+            <p class="ih-sub">
+                One plain-text footer fact, painted in terminal tones, that sheds its cheapest facts until it fits.
+                Scrub the state and the width — the line, the tones and the drop ladder follow live.
+            </p>
+        </div>
+        <span class="ih-tag">footer fact · maxWidth 16–200</span>
+    </div>
+
+    <!-- hero -->
+    <section class="card panel">
+        <div class="term">
+            <div class="term-head">
+                <span>pi · inferhub statusline</span>
+                <span class="term-meta" id="ih-meta">—</span>
+            </div>
+            <div class="term-body">
+                <div class="term-inner" id="ih-inner">
+                    <div class="strip">
+                        <div class="line" id="ih-line"></div>
+                        <div class="over" id="ih-over"></div>
+                        <div class="cut" id="ih-cut"></div>
+                    </div>
+                    <div class="ruler" id="ih-ruler" aria-hidden="true"></div>
+                </div>
+                <span class="probe" id="ih-probe" aria-hidden="true">00000000000000000000</span>
+            </div>
+        </div>
+
+        <div class="hero-foot">
+            <p class="hint" id="ih-hint"></p>
+            <div class="chips" id="ih-scenarios">
+                <button class="chip" data-scenario="sample">sample account</button>
+                <button class="chip" data-scenario="low">low balance</button>
+                <button class="chip" data-scenario="near">near low</button>
+                <button class="chip" data-scenario="spend">high spend</button>
+                <button class="chip" data-scenario="runway">short runway</button>
+                <button class="chip" data-scenario="gaps">cache down</button>
+                <button class="chip" data-scenario="fresh">fresh account</button>
+            </div>
+        </div>
+
+        <div class="plain">
+            <code id="ih-plain"></code>
+            <button class="chip" id="ih-ansi" type="button" aria-pressed="false" title="Toggle raw ANSI escape codes">
+                ANSI
+            </button>
+            <button class="chip" id="ih-copy" type="button">copy</button>
+        </div>
+    </section>
+
+    <!-- controls -->
+    <section class="card panel">
+        <div class="panel-head">
+            <h2 class="panel-title">Width</h2>
+            <span class="hint" id="ih-width-note"></span>
+        </div>
+        <div class="slider-row">
+            <input id="ih-width" type="range" min="16" max="200" step="1" value="56" aria-label="maxWidth" />
+            <span class="readout" id="ih-width-out">56 <em>cols</em></span>
+        </div>
+        <p class="hint" style="margin: 6px 0 0">
+            Focus the slider and use <b>←</b> / <b>→</b> for one column, <b>Shift</b> + arrows for ten.
+        </p>
+        <div class="chips" style="margin-top: 10px">
+            <button class="chip" data-width="16">16 · min</button>
+            <button class="chip" data-width="40">40</button>
+            <button class="chip" data-width="56">56 · default</button>
+            <button class="chip" data-width="80">80</button>
+            <button class="chip" data-width="120">120</button>
+            <button class="chip" id="ih-fit">fit all facts</button>
+        </div>
+
+        <hr />
+
+        <div class="panel-head">
+            <h2 class="panel-title">Account facts</h2>
+            <span class="hint">absent facts simply leave the line — they are never printed as a placeholder</span>
+        </div>
+        <div class="fields">
+            <label class="field">
+                <span>Balance <em>· always shown</em></span>
+                <input id="ih-balance" type="number" step="0.01" min="0" value="42.50" />
+            </label>
+            <label class="field">
+                <span>Range</span>
+                <select id="ih-range">
+                    <option value="today">today</option>
+                    <option value="24h">24h</option>
+                    <option value="7d" selected>7d</option>
+                    <option value="30d">30d</option>
+                </select>
+            </label>
+            <label class="field">
+                <span>Spend <em>· in range</em></span>
+                <input id="ih-spend" type="number" step="0.01" min="0" value="8.25" />
+            </label>
+            <label class="field">
+                <span>Runway <em>· days</em></span>
+                <input id="ih-runway" type="number" step="0.1" min="0" value="36.06" />
+            </label>
+            <label class="field">
+                <span>Cache hit <em>· %</em></span>
+                <input id="ih-cache" type="number" step="0.1" min="0" max="100" value="93.2" />
+            </label>
+            <label class="field">
+                <span>Failure rate <em>· %</em></span>
+                <input id="ih-fail" type="number" step="0.1" min="0" max="100" value="6.25" />
+            </label>
+            <label class="field">
+                <span>Session spend <em>· $</em></span>
+                <input id="ih-session" type="number" step="0.01" min="0" value="0.13" />
+            </label>
+        </div>
+
+        <hr />
+
+        <div class="panel-head">
+            <h2 class="panel-title">Thresholds &amp; gaps</h2>
+            <span class="hint">the red crossing also fires one notification</span>
+        </div>
+        <div class="fields">
+            <label class="field">
+                <span>Low balance <code>lowBalanceUsd</code></span>
+                <input id="ih-low" type="number" step="0.5" min="0" value="0" />
+            </label>
+            <label class="field">
+                <span>High spend <code>highSpendUsd</code></span>
+                <input id="ih-high" type="number" step="0.5" min="0" value="0" />
+            </label>
+        </div>
+        <p class="hint" style="margin: 8px 0 0">
+            balance <b>≤ 2× lowBalanceUsd</b> turns the balance amber, <b>≤ lowBalanceUsd</b> turns it red · spend
+            <b>≥ highSpendUsd</b> turns the amount red · <b>0</b> turns the threshold off
+        </p>
+        <div class="toggles" style="margin-top: 14px">
+            <label class="toggle">
+                <input type="checkbox" id="ih-cache-failed" />
+                <span>Cache endpoint failed<em>drops CH entirely</em></span>
+            </label>
+            <label class="toggle">
+                <input type="checkbox" id="ih-failures-unknown" />
+                <span>No failures known<em>drops the failure rate</em></span>
+            </label>
+            <label class="toggle">
+                <input type="checkbox" id="ih-no-spend" />
+                <span>No spend yet<em>spend $0.00, no runway</em></span>
+            </label>
+        </div>
+    </section>
+
+    <!-- ladder + legend -->
+    <div class="split">
+        <section class="card panel">
+            <div class="panel-head">
+                <h2 class="panel-title">Drop ladder</h2>
+                <span class="hint">lowest priority leaves first</span>
+            </div>
+            <div class="ladder" id="ih-ladder"></div>
+            <div class="trace-wrap">
+                <div class="trace-head">Drop trace at this width &middot; click a step to set maxWidth</div>
+                <div class="trace" id="ih-trace"></div>
+            </div>
+            <p class="note">
+                The loop drops the lowest-priority segment while the line is wider than <code>maxWidth</code>, and stops
+                at one segment — the balance. Only if that last fact alone still overflows does the line truncate with
+                <code>…</code>.
+            </p>
+        </section>
+
+        <section class="card panel">
+            <div class="panel-head">
+                <h2 class="panel-title">Tones</h2>
+            </div>
+            <div class="legend">
+                <div class="leg">
+                    <span class="leg-dot tone-text"></span>
+                    <span class="leg-name tone-text">text</span>
+                    <span class="leg-what"
+                        >fact values — <b>balance</b>, <b>spend amount</b>, <b>session amount</b></span
+                    >
+                </div>
+                <div class="leg">
+                    <span class="leg-dot tone-dim"></span>
+                    <span class="leg-name tone-dim">dim</span>
+                    <span class="leg-what">labels and the <b>·</b> separator</span>
+                </div>
+                <div class="leg">
+                    <span class="leg-dot tone-success"></span>
+                    <span class="leg-name tone-success">success</span>
+                    <span class="leg-what">cache <b>≥ 90%</b> · failures <b>≤ 5%</b></span>
+                </div>
+                <div class="leg">
+                    <span class="leg-dot tone-warning"></span>
+                    <span class="leg-name tone-warning">warning</span>
+                    <span class="leg-what"
+                        >runway <b>&lt; 7d</b> · cache <b>75–89%</b> · failures <b>5–10%</b> · balance
+                        <b>≤ 2× lowBalanceUsd</b></span
+                    >
+                </div>
+                <div class="leg">
+                    <span class="leg-dot tone-error"></span>
+                    <span class="leg-name tone-error">error</span>
+                    <span class="leg-what"
+                        >runway <b>&lt; 3d</b> · cache <b>&lt; 75%</b> · failures <b>&gt; 10%</b> · balance
+                        <b>≤ lowBalanceUsd</b> · spend <b>≥ highSpendUsd</b></span
+                    >
+                </div>
+            </div>
+            <p class="note">
+                Every fact is one segment of coloured parts; the separator is always dim. Tones follow the value, never
+                the position — the same fact can go green, amber or red between two polls.
+            </p>
+        </section>
+    </div>
+</div>
+
+<script>
+    (function () {
+        "use strict";
+
+        var root = document.getElementById("ih-root");
+        if (!root) return;
+
+        var SEPARATOR = " \u00b7 ";
+        var $ = function (id) {
+            return root.querySelector("#" + id);
+        };
+
+        var state = {
+            maxWidth: 56,
+            balance: 42.5,
+            range: "7d",
+            spend: 8.25,
+            runway: 36.06,
+            cachePct: 93.2,
+            failurePct: 6.25,
+            session: 0.13,
+            lowBalanceUsd: 0,
+            highSpendUsd: 0,
+            cacheFailed: false,
+            failuresUnknown: false,
+            noSpend: false,
+            /* the spend the "No spend yet" toggle put aside, so unticking it restores the field */
+            rememberedSpend: null,
+            /* show escaped ANSI SGR sequences in the copy bar instead of plain text */
+            showAnsi: false,
+            /* which preset is in force, so its chip stays lit; cleared as soon as a field is edited */
+            scenario: "sample",
+        };
+
+        /* ── formatting, mirroring src/usage-format.ts and src/status-line.ts ── */
+        function formatUsd(value) {
+            var v = Number(value) || 0;
+            if (v === 0) return "$0.00";
+            var size = Math.abs(v);
+            if (size < 0.001) return "$" + v.toFixed(6);
+            if (size < 0.01) return "$" + v.toFixed(4);
+            if (Math.round(size) < 1000) return "$" + v.toFixed(2);
+            return "$" + Math.round(v).toLocaleString("en-US");
+        }
+
+        function formatRunway(days) {
+            if (!isFinite(days)) return "?";
+            if (days < 1) return "<1d";
+            if (days < 10) return "~" + days.toFixed(1) + "d";
+            if (days < 365) return "~" + Math.round(days) + "d";
+            var years = days / 365;
+            return years >= 10 ? ">10y" : "~" + years.toFixed(1) + "y";
+        }
+
+        function percent(fraction) {
+            var value = 100 * fraction;
+            return value >= 10 ? Math.round(value) + "%" : value.toFixed(1) + "%";
+        }
+
+        function len(text) {
+            return Array.from(text).length;
+        }
+
+        /* ── facts → segments, in display order, with the real priorities ────── */
+        function build(s) {
+            var rows = [];
+            var balMicros = Math.round(s.balance * 1e6);
+            /* "no spend yet" is what the API looks like at zero, not a hidden row: `7d $0.00` still prints */
+            var spend = s.noSpend ? 0 : s.spend;
+            var spendMicros = Math.round(spend * 1e6);
+            var lowLimit = s.lowBalanceUsd > 0 ? Math.round(s.lowBalanceUsd * 1e6) : undefined;
+            var highLimit = s.highSpendUsd > 0 ? Math.round(s.highSpendUsd * 1e6) : undefined;
+            var balanceTone =
+                lowLimit === undefined
+                    ? "text"
+                    : balMicros <= lowLimit
+                      ? "error"
+                      : balMicros <= lowLimit * 2
+                        ? "warning"
+                        : "text";
+            var spendTone = highLimit !== undefined && spendMicros >= highLimit ? "error" : "text";
+
+            rows.push({
+                id: "balance",
+                priority: 100,
+                present: true,
+                parts: [{ text: formatUsd(s.balance), tone: balanceTone }],
+            });
+            rows.push({
+                id: "spend",
+                priority: 80,
+                present: true,
+                parts: [
+                    { text: s.range + " ", tone: "dim" },
+                    { text: formatUsd(spend), tone: spendTone },
+                ],
+            });
+
+            var runwayPresent = !s.noSpend && s.spend > 0 && isFinite(s.runway);
+            var runwayTone = s.runway < 3 ? "error" : s.runway < 7 ? "warning" : "text";
+            rows.push({
+                id: "runway",
+                priority: 45,
+                present: runwayPresent,
+                parts: [
+                    { text: formatRunway(s.runway), tone: runwayTone },
+                    { text: " left", tone: "dim" },
+                ],
+            });
+
+            var cacheTone = s.cachePct >= 90 ? "success" : s.cachePct >= 75 ? "warning" : "error";
+            rows.push({
+                id: "cache",
+                priority: 60,
+                present: !s.cacheFailed,
+                parts: [
+                    { text: "CH ", tone: "dim" },
+                    { text: percent(s.cachePct / 100), tone: cacheTone },
+                ],
+            });
+
+            var failTone = s.failurePct <= 5 ? "success" : s.failurePct <= 10 ? "warning" : "error";
+            rows.push({
+                id: "failures",
+                priority: 50,
+                present: !s.failuresUnknown,
+                parts: [
+                    { text: percent(s.failurePct / 100), tone: failTone },
+                    { text: " fail", tone: "dim" },
+                ],
+            });
+
+            rows.push({
+                id: "session",
+                priority: 40,
+                present: s.session > 0,
+                parts: [
+                    { text: "ses ", tone: "dim" },
+                    { text: formatUsd(s.session), tone: "text" },
+                ],
+            });
+
+            return rows;
+        }
+
+        function segWidth(row) {
+            return row.parts.reduce(function (sum, p) {
+                return sum + len(p.text);
+            }, 0);
+        }
+
+        function lineWidth(rows) {
+            var body = rows.reduce(function (sum, r) {
+                return sum + segWidth(r);
+            }, 0);
+            return body + Math.max(0, rows.length - 1) * len(SEPARATOR);
+        }
+
+        /* ── the drop ladder, exactly as renderStatusLine does it ────────────── */
+        function layout(rows, maxWidth) {
+            var kept = rows.filter(function (r) {
+                return r.present;
+            });
+            var dropped = [];
+            while (kept.length > 1 && lineWidth(kept) > maxWidth) {
+                var lowest = kept[0];
+                for (var i = 1; i < kept.length; i++) {
+                    if (kept[i].priority < lowest.priority) lowest = kept[i];
+                }
+                kept = kept.filter(function (r) {
+                    return r !== lowest;
+                });
+                dropped.push(lowest);
+            }
+
+            var chars = [];
+            kept.forEach(function (row, index) {
+                if (index > 0) {
+                    Array.from(SEPARATOR).forEach(function (ch) {
+                        chars.push({ ch: ch, tone: "dim" });
+                    });
+                }
+                row.parts.forEach(function (part) {
+                    Array.from(part.text).forEach(function (ch) {
+                        chars.push({ ch: ch, tone: part.tone });
+                    });
+                });
+            });
+
+            var truncated = false;
+            if (chars.length > maxWidth) {
+                truncated = true;
+                chars = chars.slice(0, Math.max(0, maxWidth - 1));
+                chars.push({ ch: "\u2026", tone: "dim" });
+            }
+
+            var plain = chars
+                .map(function (c) {
+                    return c.ch;
+                })
+                .join("");
+            var runs = [];
+            chars.forEach(function (c) {
+                var last = runs[runs.length - 1];
+                if (last && last.tone === c.tone) last.text += c.ch;
+                else runs.push({ tone: c.tone, text: c.ch });
+            });
+
+            return {
+                kept: kept,
+                dropped: dropped,
+                runs: runs,
+                plain: plain,
+                width: chars.length,
+                truncated: truncated,
+                totalWidth: lineWidth(kept),
+            };
+        }
+
+        /* ── measuring the monospace cell so the ruler lines up ──────────────── */
+        var cell = 9;
+        var probe = $("ih-probe");
+
+        function measure() {
+            var width = probe.getBoundingClientRect().width;
+            if (width > 0) cell = width / 20;
+        }
+
+        function renderRuler(cols, maxWidth) {
+            var ruler = $("ih-ruler");
+            ruler.textContent = "";
+            var step = cols <= 80 ? 10 : cols <= 160 ? 20 : 50;
+            for (var c = step; c <= cols; c += step) {
+                // the limit label owns the tick row around its own column; a tick there would collide with it
+                if (c >= maxWidth - 3 && c <= maxWidth + 8) continue;
+                var tick = document.createElement("span");
+                tick.className = "tick";
+                tick.style.left = c * cell + "px";
+                var mark = document.createElement("i");
+                tick.appendChild(mark);
+                tick.appendChild(document.createTextNode(String(c)));
+                ruler.appendChild(tick);
+            }
+            var limit = document.createElement("span");
+            limit.className = "limit";
+            limit.style.left = maxWidth * cell + "px";
+            var label = document.createElement("span");
+            label.textContent = "limit " + maxWidth;
+            limit.appendChild(label);
+            ruler.appendChild(limit);
+        }
+
+        /* ── ladder rows ─────────────────────────────────────────────────────── */
+        var LADDER_ORDER = ["session", "runway", "failures", "cache", "spend", "balance"];
+        var LADDER_RANK = { session: "1", runway: "2", failures: "3", cache: "4", spend: "5", balance: "\u221e" };
+
+        function lowestPriority(rows) {
+            var lowest = rows[0];
+            for (var i = 1; i < rows.length; i++) {
+                if (rows[i].priority < lowest.priority) lowest = rows[i];
+            }
+            return lowest;
+        }
+
+        function renderLadder(rows, result) {
+            var host = $("ih-ladder");
+            host.textContent = "";
+            var byId = {};
+            rows.forEach(function (r) {
+                byId[r.id] = r;
+            });
+            var keptIds = {};
+            result.kept.forEach(function (r) {
+                keptIds[r.id] = true;
+            });
+            // the fact that would leave next if the line lost one more column
+            var nextId = result.kept.length > 1 ? lowestPriority(result.kept).id : null;
+
+            LADDER_ORDER.forEach(function (id) {
+                var row = byId[id];
+                var present = row.present;
+                var isKept = present && keptIds[id];
+                var stateName = !present ? "absent" : !isKept ? "dropped" : id === nextId ? "next" : "kept";
+
+                var el = document.createElement("div");
+                el.className = "lad";
+                el.setAttribute("data-state", stateName);
+
+                var order = document.createElement("span");
+                order.className = "lad-n";
+                order.textContent = LADDER_RANK[id];
+
+                var name = document.createElement("span");
+                name.className = "lad-name";
+                var key = document.createElement("b");
+                key.className = "lad-key";
+                key.textContent = id;
+                name.appendChild(key);
+                var pri = document.createElement("em");
+                pri.textContent = "p" + row.priority;
+                name.appendChild(pri);
+
+                var bar = document.createElement("span");
+                bar.className = "lad-bar";
+                var fill = document.createElement("i");
+                fill.style.width = row.priority + "%";
+                bar.appendChild(fill);
+
+                var cols = document.createElement("span");
+                cols.className = "lad-cols";
+                cols.textContent = present ? segWidth(row) + "c" : "\u2014";
+
+                var badge = document.createElement("span");
+                badge.className = "lad-state";
+                badge.textContent = stateName === "next" ? "next out" : stateName;
+
+                el.appendChild(order);
+                el.appendChild(name);
+                el.appendChild(bar);
+                el.appendChild(cols);
+                el.appendChild(badge);
+                host.appendChild(el);
+            });
+        }
+
+        /* ── the drop trace: full width → every width the ladder steps through ── */
+        function renderTrace(rows, result) {
+            var host = $("ih-trace");
+            host.textContent = "";
+            var present = rows.filter(function (r) {
+                return r.present;
+            });
+            var kept = present.slice();
+            var steps = [{ width: lineWidth(kept), dropped: null }];
+            while (kept.length > 1 && lineWidth(kept) > state.maxWidth) {
+                var lowest = lowestPriority(kept);
+                kept = kept.filter(function (r) {
+                    return r !== lowest;
+                });
+                steps.push({ width: lineWidth(kept), dropped: lowest.id });
+            }
+
+            if (steps.length === 1) {
+                var none = document.createElement("span");
+                none.className = "trace-none";
+                none.textContent = "all " + present.length + " facts fit at this width — nothing has dropped.";
+                host.appendChild(none);
+                return;
+            }
+
+            steps.forEach(function (step, index) {
+                if (index > 0) {
+                    var arrow = document.createElement("span");
+                    arrow.className = "arrow";
+                    arrow.textContent = "\u2192";
+                    arrow.setAttribute("aria-hidden", "true");
+                    host.appendChild(arrow);
+                }
+                var button = document.createElement("button");
+                button.className = "step";
+                button.type = "button";
+                button.dataset.step = String(step.width);
+                button.setAttribute("data-now", String(index === steps.length - 1));
+                var width = document.createElement("b");
+                width.textContent = step.width;
+                button.appendChild(width);
+                if (step.dropped) {
+                    var small = document.createElement("small");
+                    small.textContent = "\u2212" + step.dropped;
+                    button.appendChild(small);
+                    button.setAttribute("aria-label", "drop " + step.dropped + ", set maxWidth to " + step.width);
+                } else {
+                    button.setAttribute("aria-label", "set maxWidth to " + step.width + " with every fact shown");
+                }
+                host.appendChild(button);
+            });
+        }
+
+        /* ── the paint pass ──────────────────────────────────────────────────── */
+        var lineEl = $("ih-line");
+        var cutEl = $("ih-cut");
+        var overEl = $("ih-over");
+        var innerEl = $("ih-inner");
+
+        function paint() {
+            measure();
+            var rows = build(state);
+            var result = layout(rows, state.maxWidth);
+
+            lineEl.textContent = "";
+            result.runs.forEach(function (run) {
+                var span = document.createElement("span");
+                span.className = "t-" + run.tone;
+                span.textContent = run.text;
+                lineEl.appendChild(span);
+            });
+
+            var cols = Math.min(210, state.maxWidth + 10);
+            innerEl.style.width = cols * cell + "px";
+            cutEl.style.left = state.maxWidth * cell + "px";
+            overEl.style.left = state.maxWidth * cell + "px";
+            overEl.style.width = Math.min(6, Math.max(0, cols - state.maxWidth)) * cell + "px";
+            renderRuler(cols, state.maxWidth);
+
+            $("ih-plain").textContent = state.showAnsi ? formatAnsi(result.runs) : result.plain;
+            $("ih-ansi").setAttribute("aria-pressed", String(state.showAnsi));
+
+            var keptCount = result.kept.length;
+            var presentCount = rows.filter(function (r) {
+                return r.present;
+            }).length;
+            var spare = state.maxWidth - result.width;
+            $("ih-meta").innerHTML =
+                "<b>" +
+                result.width +
+                "</b> / " +
+                state.maxWidth +
+                " cols \u00b7 " +
+                "<b>" +
+                keptCount +
+                "</b> of " +
+                presentCount +
+                " facts";
+
+            var hint = $("ih-hint");
+            hint.textContent = "";
+            if (result.truncated) {
+                hint.appendChild(document.createTextNode("balance alone is too wide for this width — truncated with "));
+                var ell = document.createElement("b");
+                ell.textContent = "\u2026";
+                hint.appendChild(ell);
+            } else if (result.kept.length === 1) {
+                hint.appendChild(document.createTextNode("only the balance survives here — it never drops. "));
+                var w = document.createElement("b");
+                w.textContent = result.width + " cols";
+                hint.appendChild(w);
+                hint.appendChild(document.createTextNode(" used."));
+            } else {
+                hint.appendChild(document.createTextNode("fits with "));
+                var s = document.createElement("b");
+                s.textContent = String(spare) + (spare === 1 ? " col" : " cols");
+                hint.appendChild(s);
+                hint.appendChild(document.createTextNode(" to spare. next to go: "));
+                var next = lowestPriority(result.kept);
+                var nx = document.createElement("b");
+                nx.textContent = next.id;
+                hint.appendChild(nx);
+                hint.appendChild(document.createTextNode(" at \u2264 " + (result.width - 1) + " cols."));
+            }
+
+            $("ih-width-out").innerHTML = state.maxWidth + " <em>cols</em>";
+            $("ih-width").value = String(state.maxWidth);
+            $("ih-width-note").textContent = result.width + " used \u00b7 " + (state.maxWidth - result.width) + " free";
+
+            renderLadder(rows, result);
+            renderTrace(rows, result);
+
+            // width presets and scenarios show which one is in force
+            var widthChips = root.querySelectorAll(".chip[data-width]");
+            for (var w = 0; w < widthChips.length; w++) {
+                var pressed = parseInt(widthChips[w].dataset.width, 10) === state.maxWidth;
+                widthChips[w].setAttribute("aria-pressed", String(pressed));
+            }
+            var scenarioChips = root.querySelectorAll(".chip[data-scenario]");
+            for (var sc = 0; sc < scenarioChips.length; sc++) {
+                var on = scenarioChips[sc].dataset.scenario === state.scenario;
+                scenarioChips[sc].setAttribute("aria-pressed", String(on));
+            }
+
+            // "fit all facts" reflects what the full line would need
+            var full = layout(rows, 400);
+            $("ih-fit").textContent = "fit all facts (" + full.width + ")";
+            $("ih-fit").setAttribute("aria-pressed", String(state.maxWidth === full.width));
+        }
+
+        /* ── wiring ──────────────────────────────────────────────────────────── */
+        function num(id, key, opts) {
+            var input = $(id);
+            input.addEventListener("input", function () {
+                var raw = input.value.trim();
+                if (raw === "") {
+                    if (opts && opts.emptyValue !== undefined) state[key] = opts.emptyValue;
+                } else {
+                    var value = parseFloat(raw);
+                    if (isFinite(value)) state[key] = Math.max(0, value);
+                }
+                state.scenario = null;
+                paint();
+            });
+        }
+
+        num("ih-balance", "balance");
+        num("ih-spend", "spend");
+        num("ih-runway", "runway");
+        num("ih-cache", "cachePct");
+        num("ih-fail", "failurePct");
+        num("ih-session", "session");
+        num("ih-low", "lowBalanceUsd");
+        num("ih-high", "highSpendUsd");
+
+        $("ih-range").addEventListener("change", function () {
+            state.range = this.value;
+            state.scenario = null;
+            paint();
+        });
+
+        $("ih-width").addEventListener("input", function () {
+            state.maxWidth = Math.min(200, Math.max(16, Math.round(parseFloat(this.value) || 56)));
+            paint();
+        });
+        /* Arrow keys nudge one column, Shift ten; handled here so both use the same clamp as the slider. */
+        $("ih-width").addEventListener("keydown", function (event) {
+            if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+            event.preventDefault();
+            var delta = (event.key === "ArrowRight" ? 1 : -1) * (event.shiftKey ? 10 : 1);
+            state.maxWidth = Math.min(200, Math.max(16, state.maxWidth + delta));
+            paint();
+        });
+
+        $("ih-cache-failed").addEventListener("change", function () {
+            state.cacheFailed = this.checked;
+            state.scenario = null;
+            paint();
+        });
+        $("ih-failures-unknown").addEventListener("change", function () {
+            state.failuresUnknown = this.checked;
+            state.scenario = null;
+            paint();
+        });
+        $("ih-no-spend").addEventListener("change", function () {
+            state.noSpend = this.checked;
+            state.scenario = null;
+            if (this.checked) {
+                state.rememberedSpend = state.spend;
+                state.spend = 0;
+                $("ih-spend").value = "0.00";
+            } else if (state.rememberedSpend !== null) {
+                state.spend = state.rememberedSpend;
+                $("ih-spend").value = state.spend.toFixed(2);
+                state.rememberedSpend = null;
+            }
+            $("ih-spend").disabled = this.checked;
+            $("ih-runway").disabled = this.checked;
+            paint();
+        });
+
+        root.addEventListener("click", function (event) {
+            var target = event.target.closest ? event.target.closest("button") : null;
+            if (!target) return;
+
+            if (target.dataset.width) {
+                state.maxWidth = parseInt(target.dataset.width, 10);
+                paint();
+                return;
+            }
+            if (target.dataset.step) {
+                state.maxWidth = Math.min(200, Math.max(16, parseInt(target.dataset.step, 10)));
+                paint();
+                return;
+            }
+            if (target.id === "ih-fit") {
+                var full = layout(build(state), 400);
+                state.maxWidth = Math.min(200, Math.max(16, full.width));
+                paint();
+                return;
+            }
+            if (target.dataset.scenario) {
+                applyScenario(target.dataset.scenario);
+                return;
+            }
+            if (target.id === "ih-ansi") {
+                state.showAnsi = !state.showAnsi;
+                paint();
+                return;
+            }
+            if (target.id === "ih-copy") {
+                copyPlain(target);
+            }
+        });
+
+        var SCENARIOS = {
+            sample: {
+                balance: 42.5,
+                spend: 8.25,
+                runway: 36.06,
+                cachePct: 93.2,
+                failurePct: 6.25,
+                session: 0.13,
+                lowBalanceUsd: 0,
+                highSpendUsd: 0,
+                cacheFailed: false,
+                failuresUnknown: false,
+                noSpend: false,
+                range: "7d",
+            },
+            low: {
+                balance: 3.2,
+                spend: 8.25,
+                runway: 12.4,
+                cachePct: 93.2,
+                failurePct: 6.25,
+                session: 0.13,
+                lowBalanceUsd: 5,
+                highSpendUsd: 0,
+                cacheFailed: false,
+                failuresUnknown: false,
+                noSpend: false,
+                range: "7d",
+            },
+            near: {
+                balance: 8.0,
+                spend: 8.25,
+                runway: 6.8,
+                cachePct: 93.2,
+                failurePct: 6.25,
+                session: 0.13,
+                lowBalanceUsd: 5,
+                highSpendUsd: 0,
+                cacheFailed: false,
+                failuresUnknown: false,
+                noSpend: false,
+                range: "7d",
+            },
+            spend: {
+                balance: 42.5,
+                spend: 42.1,
+                runway: 9.2,
+                cachePct: 88.4,
+                failurePct: 7.5,
+                session: 0.13,
+                lowBalanceUsd: 0,
+                highSpendUsd: 40,
+                cacheFailed: false,
+                failuresUnknown: false,
+                noSpend: false,
+                range: "7d",
+            },
+            runway: {
+                balance: 4.8,
+                spend: 6.4,
+                runway: 4.2,
+                cachePct: 81.0,
+                failurePct: 8.4,
+                session: 0.42,
+                lowBalanceUsd: 0,
+                highSpendUsd: 0,
+                cacheFailed: false,
+                failuresUnknown: false,
+                noSpend: false,
+                range: "7d",
+            },
+            gaps: {
+                balance: 42.5,
+                spend: 8.25,
+                runway: 36.06,
+                cachePct: 93.2,
+                failurePct: 6.25,
+                session: 0.13,
+                lowBalanceUsd: 0,
+                highSpendUsd: 0,
+                cacheFailed: true,
+                failuresUnknown: true,
+                noSpend: false,
+                range: "7d",
+            },
+            fresh: {
+                balance: 0,
+                spend: 0,
+                runway: 36.06,
+                cachePct: 0,
+                failurePct: 0,
+                session: 0,
+                lowBalanceUsd: 0,
+                highSpendUsd: 0,
+                cacheFailed: true,
+                failuresUnknown: true,
+                noSpend: true,
+                range: "today",
+            },
+        };
+
+        function applyScenario(name) {
+            var preset = SCENARIOS[name];
+            if (!preset) return;
+            Object.keys(preset).forEach(function (key) {
+                state[key] = preset[key];
+            });
+            state.scenario = name;
+            /* a preset sets spend itself, so a remembered value from the toggle would only surprise later */
+            state.rememberedSpend = null;
+            $("ih-balance").value = state.balance.toFixed(2);
+            $("ih-spend").value = state.spend.toFixed(2);
+            $("ih-runway").value = state.runway.toFixed(1);
+            $("ih-cache").value = state.cachePct.toFixed(1);
+            $("ih-fail").value = state.failurePct.toFixed(2);
+            $("ih-session").value = state.session.toFixed(2);
+            $("ih-low").value = String(state.lowBalanceUsd);
+            $("ih-high").value = String(state.highSpendUsd);
+            $("ih-range").value = state.range;
+            $("ih-cache-failed").checked = state.cacheFailed;
+            $("ih-failures-unknown").checked = state.failuresUnknown;
+            $("ih-no-spend").checked = state.noSpend;
+            $("ih-spend").disabled = state.noSpend;
+            $("ih-runway").disabled = state.noSpend;
+            paint();
+        }
+
+        var ANSI_SGR = {
+            dim: "2",
+            success: "32",
+            warning: "33",
+            error: "31",
+        };
+
+        function formatAnsi(runs) {
+            return runs
+                .map(function (run) {
+                    var code = ANSI_SGR[run.tone];
+                    return code ? "\\x1b[" + code + "m" + run.text + "\\x1b[0m" : run.text;
+                })
+                .join("");
+        }
+
+        function copyPlain(button) {
+            var text = $("ih-plain").textContent;
+            var done = function (label) {
+                button.textContent = label;
+                setTimeout(function () {
+                    button.textContent = "copy";
+                }, 1400);
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(
+                    function () {
+                        done("copied");
+                    },
+                    function () {
+                        selectPlain();
+                        done("select + copy");
+                    },
+                );
+            } else {
+                selectPlain();
+                done("select + copy");
+            }
+        }
+
+        function selectPlain() {
+            var el = $("ih-plain");
+            var range = document.createRange();
+            range.selectNodeContents(el);
+            var selection = window.getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+        }
+
+        var resizeTimer;
+        window.addEventListener("resize", function () {
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(paint, 120);
+        });
+
+        if (document.fonts && document.fonts.ready) {
+            document.fonts.ready.then(function () {
+                measure();
+                paint();
+            });
+        }
+
+        paint();
+    })();
+</script>
