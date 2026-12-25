@@ -134,10 +134,22 @@ describe("usageView", () => {
         const text = view.render(120).join("\n");
         assert.match(text, /Balance\s+\$42\.50 USDC/);
         assert.match(text, /Window\s+\$8\.25 · 4,000 reqs/);
+        assert.match(text, /Runway\s+\$1\.18\/day · balance lasts ~36d at this rate/);
         assert.match(text, /Top model ac\/demo-model-large · \$95\.50 · 18,000 reqs · all time/);
         assert.match(text, /Cache\s+93\.2% of cacheable prompt tokens · 98\.0% of cacheable requests/);
+        assert.match(text, /Saved\s+\$15\.50 · 70\.8% off without cache \(\$21\.90\)/);
         assert.match(text, /Failures\s+6\.25% of 4,000 requests in this range \(250 failed\)/);
         assert.match(text, /providers_at_capacity 60 · rate_limited 25 · client_closed 10/);
+        view.dispose();
+    });
+
+    it("omits the Saved line when the breakdown reports no savings", async () => {
+        const breakdown = fixture("breakdown");
+        for (const row of breakdown.byModel) row.savedUsdc = "0";
+        serve({ "/usage/breakdown": breakdown });
+        const view = await loaded(120);
+        const text = view.render(120).join("\n");
+        assert.doesNotMatch(text, /Saved\s+\$/);
         view.dispose();
     });
 
@@ -315,6 +327,90 @@ describe("usageView", () => {
         await Promise.all([first, second]);
         const [older] = signals.slice(before);
         assert.equal(older?.aborted, true, "the superseded load stops asking for its data");
+        view.dispose();
+    });
+
+    it("lazy-loads Catalog only when opened and swaps range controls for sort/filter", async () => {
+        const requested: string[] = [];
+        const catalogPayload = {
+            data: [
+                {
+                    id: "deepseek/deepseek-chat",
+                    owned_by: "deepseek",
+                    input_token_limit: 128_000,
+                    reasoning_levels: [],
+                    pricing: { min_ask_in: 0.14, min_ask_out: 0.28, official_in: 0.27, official_out: 1.1 },
+                },
+                {
+                    id: "google/gemini-2.5-flash",
+                    owned_by: "google",
+                    input_token_limit: 1_000_000,
+                    reasoning_levels: ["low", "medium", "high"],
+                    pricing: { min_ask_in: 0.15, min_ask_out: 0.6, official_in: 0.3, official_out: 1.2 },
+                },
+            ],
+        };
+        const combosPayload = [
+            {
+                slug: "fast-cheap",
+                name: "Fast Cheap",
+                members: [{ kind: "model", model: "deepseek/deepseek-chat" }],
+            },
+        ];
+        serve({ "/models": catalogPayload, "/combos": combosPayload });
+        const wrappedFetch = globalThis.fetch;
+        globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
+            requested.push(new URL(String(input)).pathname);
+            return wrappedFetch(input as never, init);
+        }) as typeof fetch;
+
+        const view = await loaded(100);
+        assert.equal(
+            requested.some((path) => path.endsWith("/models")),
+            false,
+            "Catalog is not fetched until the tab is opened",
+        );
+
+        // Shift+Tab from Summary (index 0) wraps directly onto Catalog (last tab).
+        view.handleInput("\x1b[Z");
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        assert.equal(
+            requested.some((path) => path.endsWith("/models")),
+            true,
+            "opening Catalog triggers live fetch",
+        );
+
+        const wide = view.render(100);
+        assert.match(wide[0] ?? "", /InferHub › live/, "header displays live instead of a range");
+        assert.match(wide.at(-1) ?? "", /s sort · f filter/, "footer shows sort and filter hints");
+        assert.equal((wide.at(-1) ?? "").includes("[ ] range"), false, "footer hides range hint on Catalog");
+        assert.match(wide.join("\n"), /Sort: Cheapest \(in\+out\) · Filter: All · 2 models · 1 combos/);
+
+        // Cycle sort with `s` and filter with `f`.
+        view.handleInput("s");
+        assert.match(view.render(100).join("\n"), /Sort: Discount%/);
+        view.handleInput("f");
+        assert.match(view.render(100).join("\n"), /Filter: Discounted/);
+        view.handleInput("f");
+        assert.match(view.render(100).join("\n"), /Filter: Reasoning/);
+        view.handleInput("f");
+        assert.match(view.render(100).join("\n"), /Filter: Combos/);
+        assert.match(view.render(100).join("\n"), /combo\/fast-cheap/);
+
+        // Narrow terminal drops By before Off%.
+        const narrow = view.render(52).join("\n");
+        assert.equal(narrow.includes("By"), false, "By drops first on narrow screens");
+        assert.equal(narrow.includes("Off%"), true, "Off% survives after By drops");
+
+        // Pressing `[` or `]` on Catalog does not trigger a usage reload.
+        const beforeBracket = requested.length;
+        view.handleInput("]");
+        assert.equal(requested.length, beforeBracket, "range keys are ignored on Catalog");
+
+        // Keeps every line inside width.
+        for (const line of view.render(60)) {
+            assert.equal(visibleWidth(line) <= 60, true);
+        }
         view.dispose();
     });
 });

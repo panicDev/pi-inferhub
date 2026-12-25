@@ -1,14 +1,30 @@
-/** The `/inferhub` dashboard: one title bar, five views, a shared range, and money in dollars or rupiah. */
+/** The `/inferhub` dashboard: one title bar, six views, a shared range, and money in dollars or rupiah. */
 
 import type { KeybindingsManager, Theme } from "@earendil-works/pi-coding-agent";
 import { matchesKey, truncateToWidth, visibleWidth, type TUI, type TuiMouseEvent } from "@earendil-works/pi-tui";
+import {
+    CATALOG_FILTER_LABELS,
+    CATALOG_FILTERS,
+    CATALOG_SORT_LABELS,
+    CATALOG_SORTS,
+    filterAndSortCatalog,
+    formatCatalogPrice,
+    formatThinkLevels,
+    loadCatalog,
+    type CatalogData,
+    type CatalogFilter,
+    type CatalogRow,
+    type CatalogSort,
+} from "./catalog-api.ts";
 import {
     averageCachedTokens,
     hitRate,
     loadUsage,
     RANGES,
     requestHitRate,
+    runwayDays,
     totalRows,
+    windowElapsedMs,
     type CacheRow,
     type LogRow,
     type Logs,
@@ -26,6 +42,7 @@ import {
     formatCount,
     formatIdr,
     formatMillis,
+    formatRunway,
     formatTokens,
     formatUsd,
     goodPct,
@@ -33,7 +50,7 @@ import {
     shareBar,
 } from "./usage-format.ts";
 
-const TABS = ["Summary", "Models", "Providers", "Cache", "Logs"] as const;
+const TABS = ["Summary", "Models", "Providers", "Cache", "Logs", "Catalog"] as const;
 type Tab = (typeof TABS)[number];
 
 /** The account holds USDC; rupiah is the same money at the rate the platform last charged. */
@@ -110,6 +127,39 @@ function logColumns(shown: Money): Column<LogRow>[] {
     ];
 }
 
+function catalogColumns(shown: Money): Column<CatalogRow>[] {
+    const useIdr = shown.currency === "idr" && shown.idrPerUsd !== undefined;
+    const priceWidth = useIdr ? 12 : 7;
+    return [
+        { label: "In", width: priceWidth, cell: (row) => formatCatalogPrice(row.askIn, shown.idrPerUsd, useIdr) },
+        { label: "Out", width: priceWidth, cell: (row) => formatCatalogPrice(row.askOut, shown.idrPerUsd, useIdr) },
+        {
+            label: "Off%",
+            width: 5,
+            drop: 4,
+            cell: (row, _total, theme) =>
+                row.discountPct !== undefined && row.discountPct > 0
+                    ? theme.fg("success", `-${Math.round(row.discountPct)}%`)
+                    : theme.fg("dim", "-"),
+        },
+        {
+            label: "Ctx",
+            width: 5,
+            drop: 3,
+            cell: (row, _total, theme) =>
+                row.contextWindow !== undefined ? formatTokens(row.contextWindow) : theme.fg("dim", "-"),
+        },
+        {
+            label: "Think",
+            width: 8,
+            drop: 2,
+            cell: (row, _total, theme) =>
+                row.reasoningLevels.length > 0 ? formatThinkLevels(row.reasoningLevels) : theme.fg("dim", "-"),
+        },
+        { label: "By", width: 11, drop: 1, cell: (row) => row.by },
+    ];
+}
+
 type Frame = { tab: number; range: number; top: number; viewHeight: number; rows: number; idr: boolean };
 
 /** Drop the least useful counters first, so the names keep a readable column. */
@@ -178,6 +228,15 @@ function summaryLines(usage: Usage, shown: Money, width: number, theme: Theme): 
         push(
             `${label("Window")}${money(window.spendMicros, shown)}${spacer}${formatCount(window.requests)} reqs${spacer}${formatTokens(window.totalTokens)} tokens${spacer}${theme.fg("dim", `${window.kind} ${day(window.since)} → ${clock(window.until)}Z`)}`,
         );
+        const elapsed = windowElapsedMs(window, usage.range);
+        const runway = runwayDays(account.balanceMicros, window.spendMicros, elapsed);
+        if (runway !== undefined) {
+            const burnPerDay = Math.round((window.spendMicros * 86_400_000) / elapsed);
+            const tone = runway < 3 ? "warning" : "dim";
+            push(
+                `${label("Runway")}${money(burnPerDay, shown)}/day${spacer}${theme.fg(tone, `balance lasts ${formatRunway(runway)} at this rate`)}`,
+            );
+        }
         push(
             `${label("All time")}${money(account.allTime.spendMicros, shown)}${spacer}${formatCount(account.allTime.requests)} reqs${spacer}${formatTokens(account.allTime.promptTokens)} in${spacer}${formatTokens(account.allTime.completionTokens)} out`,
         );
@@ -200,6 +259,17 @@ function summaryLines(usage: Usage, shown: Money, width: number, theme: Theme): 
         );
     } else if (!usage.cache.ok) {
         push(failure(usage.cache, theme));
+    }
+
+    if (usage.breakdown.ok) {
+        const spendTotal = totalRows(usage.breakdown.value.byModel);
+        if (spendTotal.savedMicros > 0) {
+            const full = spendTotal.costMicros + spendTotal.savedMicros;
+            const share = (100 * spendTotal.savedMicros) / full;
+            push(
+                `${label("Saved")}${money(spendTotal.savedMicros, shown)}${spacer}${theme.fg("dim", `${share.toFixed(1)}% off without cache (${money(full, shown)})`)}`,
+            );
+        }
     }
 
     if (usage.logs.ok) {
@@ -316,6 +386,45 @@ function logLines(usage: Usage, shown: Money, width: number, theme: Theme): stri
     ];
 }
 
+function catalogLines(
+    data: CatalogData,
+    sort: CatalogSort,
+    filter: CatalogFilter,
+    shown: Money,
+    width: number,
+    theme: Theme,
+): string[] {
+    const rows = filterAndSortCatalog(data.rows, filter, sort);
+    const counts =
+        data.combosCount > 0
+            ? `${formatCount(data.modelsCount)} models · ${formatCount(data.combosCount)} combos`
+            : `${formatCount(data.modelsCount)} models`;
+    const head = theme.fg(
+        "muted",
+        `  Sort: ${CATALOG_SORT_LABELS[sort]} · Filter: ${CATALOG_FILTER_LABELS[filter]} · ${counts} · per 1M tokens`,
+    );
+    if (rows.length === 0) {
+        return [
+            truncateToWidth(head, width),
+            "",
+            theme.fg("dim", `  No models match filter "${CATALOG_FILTER_LABELS[filter]}"`),
+        ];
+    }
+    return [
+        truncateToWidth(head, width),
+        "",
+        ...table({
+            width,
+            theme,
+            title: "Model",
+            rows,
+            columns: catalogColumns(shown),
+            total: rows[0]!,
+            name: (row) => row.id,
+        }),
+    ];
+}
+
 export type UsageViewOptions = {
     tui: TUI;
     theme: Theme;
@@ -341,9 +450,20 @@ export function usageView(options: UsageViewOptions) {
     let loading = false;
     let generation = 0;
     const inFlight = new Set<AbortController>();
+    let catalog: CatalogData | undefined;
+    let catalogError: string | undefined;
+    let catalogLoading = false;
+    let catalogLoaded = false;
+    let catalogGeneration = 0;
+    const catalogInFlight = new Set<AbortController>();
+    let catalogSortIndex = 0;
+    let catalogFilterIndex = 0;
 
     const currentTab = () => TABS[frame.tab]!;
     const currentRange = () => RANGES[frame.range]!;
+    const currentCatalogSort = (): CatalogSort => CATALOG_SORTS[catalogSortIndex]!;
+    const currentCatalogFilter = (): CatalogFilter => CATALOG_FILTERS[catalogFilterIndex]!;
+    const isCatalog = () => currentTab() === "Catalog";
     /**
      * `frame.idr` is the intent, not the state: a reload can lose the rate, and the screen then has to read in
      * dollars. Deriving the currency here keeps that consistent everywhere without a correction pass after the load.
@@ -380,10 +500,45 @@ export function usageView(options: UsageViewOptions) {
             });
     }
 
+    /** Lazy-loaded the first time the Catalog tab is opened, and refreshed only when `r` is pressed there. */
+    function loadCatalogData(): Promise<void> {
+        const mine = ++catalogGeneration;
+        for (const superseded of catalogInFlight) superseded.abort();
+        catalogInFlight.clear();
+        const controller = new AbortController();
+        catalogInFlight.add(controller);
+        catalogLoaded = true;
+        catalogLoading = true;
+        catalogError = undefined;
+        return loadCatalog({ apiKey, signal: controller.signal })
+            .then((result) => {
+                if (mine !== catalogGeneration) return;
+                catalog = result;
+            })
+            .catch((cause: unknown) => {
+                if (mine !== catalogGeneration) return;
+                catalog = undefined;
+                catalogError = cause instanceof Error ? cause.message : String(cause);
+            })
+            .finally(() => {
+                catalogInFlight.delete(controller);
+                if (mine !== catalogGeneration) return;
+                catalogLoading = false;
+                tui.requestRender();
+            });
+    }
+
+    function ensureCatalog(): void {
+        if (isCatalog() && !catalogLoaded && !catalogLoading) void loadCatalogData();
+    }
+
     function stop(): void {
         generation += 1;
         for (const controller of inFlight) controller.abort();
         inFlight.clear();
+        catalogGeneration += 1;
+        for (const controller of catalogInFlight) controller.abort();
+        catalogInFlight.clear();
     }
 
     function close(): void {
@@ -414,7 +569,9 @@ export function usageView(options: UsageViewOptions) {
     }
 
     function title(width: number): string {
-        const left = `${theme.fg("accent", theme.bold("InferHub"))}${theme.fg("muted", ` › ${currentRange()}`)}${loading ? theme.fg("warning", " ⟳") : ""}`;
+        const subtitle = isCatalog() ? "live" : currentRange();
+        const busy = isCatalog() ? catalogLoading : loading;
+        const left = `${theme.fg("accent", theme.bold("InferHub"))}${theme.fg("muted", ` › ${subtitle}`)}${busy ? theme.fg("warning", " ⟳") : ""}`;
         const tabs = windowTabs(Math.max(1, width - visibleWidth(left) - 1)).join(" ");
         const hint = theme.fg("dim", " (tab/←→)");
         const right = tabs + (visibleWidth(left) + visibleWidth(tabs) + visibleWidth(hint) + 1 <= width ? hint : "");
@@ -427,7 +584,7 @@ export function usageView(options: UsageViewOptions) {
 
     /** Drops a whole hint before cutting one, so `q close` is the last to go and no word is halved. */
     function footer(width: number): string {
-        const hints = ["[ ] range", "tab/←→ view"];
+        const hints = isCatalog() ? ["s sort", "f filter", "tab/←→ view"] : ["[ ] range", "tab/←→ view"];
         if (shown().idrPerUsd !== undefined) hints.push(frame.idr ? "c dollars" : "c rupiah");
         hints.push("↑↓ scroll", "r refresh", "q close");
         while (hints.length > 2 && visibleWidth(hints.join(" · ")) > width) hints.splice(hints.length - 2, 1);
@@ -435,6 +592,16 @@ export function usageView(options: UsageViewOptions) {
     }
 
     function body(width: number): string[] {
+        if (isCatalog()) {
+            if (catalog === undefined) {
+                return [
+                    catalogError === undefined
+                        ? theme.fg("muted", "  Loading catalog …")
+                        : theme.fg("error", `  ${catalogError}`),
+                ];
+            }
+            return catalogLines(catalog, currentCatalogSort(), currentCatalogFilter(), shown(), width, theme);
+        }
         if (usage === undefined) {
             return [
                 error === undefined
@@ -491,18 +658,29 @@ export function usageView(options: UsageViewOptions) {
             if (matchesKey(data, "tab") || matchesKey(data, "right")) {
                 frame.tab = (frame.tab + 1) % TABS.length;
                 scrollTo(0);
+                ensureCatalog();
             } else if (matchesKey(data, "shift+tab") || matchesKey(data, "left")) {
                 frame.tab = (frame.tab + TABS.length - 1) % TABS.length;
                 scrollTo(0);
+                ensureCatalog();
             } else if (matchesKey(data, "]") || matchesKey(data, "[")) {
+                if (isCatalog()) return;
                 frame.range = (frame.range + (matchesKey(data, "]") ? 1 : RANGES.length - 1)) % RANGES.length;
                 scrollTo(0);
                 void load();
+            } else if (matchesKey(data, "s")) {
+                if (!isCatalog()) return;
+                catalogSortIndex = (catalogSortIndex + 1) % CATALOG_SORTS.length;
+                scrollTo(0);
+            } else if (matchesKey(data, "f")) {
+                if (!isCatalog()) return;
+                catalogFilterIndex = (catalogFilterIndex + 1) % CATALOG_FILTERS.length;
+                scrollTo(0);
             } else if (matchesKey(data, "c")) {
                 if (shown().idrPerUsd === undefined) return;
                 frame.idr = !frame.idr;
             } else if (matchesKey(data, "r")) {
-                void load();
+                void (isCatalog() ? loadCatalogData() : load());
             } else if (keys.matches(data, "tui.select.up") || matchesKey(data, "k")) {
                 scrollTo(frame.top - 1);
             } else if (keys.matches(data, "tui.select.down") || matchesKey(data, "j")) {
