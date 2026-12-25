@@ -8,6 +8,14 @@ export type Range = (typeof RANGES)[number];
 /** The account endpoint calls a calendar day "day"; every other range names itself. */
 const WINDOWS: Record<Range, string> = { today: "day", "24h": "24h", "7d": "7d", "30d": "30d" };
 
+/** A range's nominal length, used only when a response omits its window boundaries. */
+const RANGE_MS: Record<Range, number> = {
+    today: 86_400_000,
+    "24h": 86_400_000,
+    "7d": 7 * 86_400_000,
+    "30d": 30 * 86_400_000,
+};
+
 const TIMEOUT_MS = 15_000;
 
 /** The API caps a page at 100, and the dashboard shows one screen of requests rather than a cursor. */
@@ -350,6 +358,23 @@ export async function loadUsage(options: LoadOptions): Promise<Usage> {
     return { range, fetchedAt: Date.now(), account, breakdown, cache, logs, rate };
 }
 
+/**
+ * How much time the window actually covers. A response carries its own boundaries, which is what makes "today"
+ * honest at 09:00 instead of being treated as a full day; the nominal range length is only a fallback.
+ */
+export function windowElapsedMs(window: { since?: string; until?: string }, range: Range, now = Date.now()): number {
+    const start = window.since === undefined ? Number.NaN : Date.parse(window.since);
+    const end = window.until === undefined ? now : Date.parse(window.until);
+    const elapsed = end - start;
+    return Number.isFinite(elapsed) && elapsed > 0 ? elapsed : RANGE_MS[range];
+}
+
+/** Days the balance lasts at the window's burn rate. No spend or no elapsed time means no projection. */
+export function runwayDays(balanceMicros: number, spendMicros: number, elapsedMs: number): number | undefined {
+    if (spendMicros <= 0 || !Number.isFinite(elapsedMs) || elapsedMs <= 0) return undefined;
+    return (balanceMicros / spendMicros) * (elapsedMs / 86_400_000);
+}
+
 /** What a footer fact needs: the balance it protects and the three rates that explain where the money went. */
 export type StatusFacts = {
     range: Range;
@@ -359,6 +384,8 @@ export type StatusFacts = {
     sessionMicros?: number;
     cacheHit?: number;
     failureRate?: number;
+    /** Days left at this range's burn, absent when there is nothing to project from. */
+    runwayDays?: number;
 };
 
 /**
@@ -386,5 +413,10 @@ export async function loadStatus(options: LoadOptions): Promise<StatusFacts> {
         sessionMicros: account.session?.spendMicros,
         cacheHit: totals === undefined ? undefined : hitRate(totals),
         failureRate: failures === undefined || rangeTotal <= 0 ? undefined : failures / rangeTotal,
+        runwayDays: runwayDays(
+            account.balanceMicros,
+            account.window.spendMicros,
+            windowElapsedMs(account.window, range),
+        ),
     };
 }

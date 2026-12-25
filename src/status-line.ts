@@ -8,7 +8,7 @@
 
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import { formatUsd } from "./usage-format.ts";
+import { formatRunway, formatUsd } from "./usage-format.ts";
 import { loadStatus, RANGES, type Range, type StatusFacts } from "./usage-api.ts";
 
 export type { StatusFacts };
@@ -26,13 +26,26 @@ export type StatusConfig = {
     intervalMs: number;
     /** Columns this line allows itself. The host's own width is unknown at publish time. */
     maxWidth: number;
+    /** Warn when the balance drops to this many USD; 0 turns the warning off. */
+    lowBalanceUsd: number;
+    /** Warn when the selected range's spend reaches this many USD; 0 turns the warning off. */
+    highSpendUsd: number;
 };
 
-const DEFAULTS: StatusConfig = { enabled: true, range: "7d", intervalMs: 60_000, maxWidth: 56 };
-const MIN_INTERVAL_MS = 15_000;
-const MAX_INTERVAL_MS = 600_000;
-const MIN_WIDTH = 16;
-const MAX_WIDTH = 200;
+export type StatusThresholds = Pick<StatusConfig, "lowBalanceUsd" | "highSpendUsd">;
+
+const DEFAULTS: StatusConfig = {
+    enabled: true,
+    range: "7d",
+    intervalMs: 60_000,
+    maxWidth: 56,
+    lowBalanceUsd: 0,
+    highSpendUsd: 0,
+};
+export const MIN_INTERVAL_MS = 15_000;
+export const MAX_INTERVAL_MS = 600_000;
+export const MIN_WIDTH = 16;
+export const MAX_WIDTH = 200;
 const SEPARATOR = " · ";
 /** A settle right after a poll must not buy the same numbers again. */
 const MIN_GAP_MS = 5_000;
@@ -43,22 +56,88 @@ function percent(fraction: number): string {
     return value >= 10 ? `${Math.round(value)}%` : `${value.toFixed(1)}%`;
 }
 
-export function statusSegments(facts: StatusFacts): StatusSegment[] {
+function thresholdMicros(usd: number | undefined): number | undefined {
+    return usd !== undefined && usd > 0 ? Math.round(usd * 1_000_000) : undefined;
+}
+
+/** A threshold of 0 is off; "low" trips at or below it, "high" at or above it. */
+function breached(micros: number, usd: number | undefined, direction: "low" | "high"): boolean {
+    const limit = thresholdMicros(usd);
+    if (limit === undefined) return false;
+    return direction === "low" ? micros <= limit : micros >= limit;
+}
+
+export type BudgetAlert = { text: string; level: "warning" | "error" };
+
+/**
+ * Crossings of the configured thresholds since the previous poll. A breach notifies once; the state re-arms when
+ * the number comes back inside the threshold, so a low balance does not repeat itself every tick.
+ */
+export function budgetAlerts(
+    facts: StatusFacts,
+    thresholds: Partial<StatusThresholds>,
+    state: { lowBalance: boolean; highSpend: boolean },
+): BudgetAlert[] {
+    const alerts: BudgetAlert[] = [];
+    const low = breached(facts.balanceMicros, thresholds.lowBalanceUsd, "low");
+    const high = breached(facts.spendMicros, thresholds.highSpendUsd, "high");
+    if (low && !state.lowBalance) {
+        alerts.push({
+            text: `InferHub balance ${formatUsd(facts.balanceMicros)} is at or below ${formatUsd(thresholdMicros(thresholds.lowBalanceUsd)!)}`,
+            level: "error",
+        });
+    }
+    if (high && !state.highSpend) {
+        alerts.push({
+            text: `InferHub ${facts.range} spend ${formatUsd(facts.spendMicros)} reached ${formatUsd(thresholdMicros(thresholds.highSpendUsd)!)}`,
+            level: "warning",
+        });
+    }
+    state.lowBalance = low;
+    state.highSpend = high;
+    return alerts;
+}
+
+/**
+ * Balance goes amber at twice the low threshold and red at the threshold itself, so there is a warning before the
+ * alarm; a threshold of 0 turns both off.
+ */
+function balanceTone(micros: number, lowBalanceUsd: number | undefined): StatusTone {
+    const limit = thresholdMicros(lowBalanceUsd);
+    if (limit === undefined) return "text";
+    if (micros <= limit) return "error";
+    return micros <= limit * 2 ? "warning" : "text";
+}
+
+export function statusSegments(facts: StatusFacts, thresholds: Partial<StatusThresholds> = {}): StatusSegment[] {
+    const balance = balanceTone(facts.balanceMicros, thresholds.lowBalanceUsd);
+    const spendTone: StatusTone = breached(facts.spendMicros, thresholds.highSpendUsd, "high") ? "error" : "text";
     const segments: StatusSegment[] = [
         {
             id: "balance",
             priority: 100,
-            parts: [{ text: formatUsd(facts.balanceMicros), tone: "text" }],
+            parts: [{ text: formatUsd(facts.balanceMicros), tone: balance }],
         },
         {
             id: "spend",
             priority: 80,
             parts: [
                 { text: `${facts.range} `, tone: "dim" },
-                { text: formatUsd(facts.spendMicros), tone: "text" },
+                { text: formatUsd(facts.spendMicros), tone: spendTone },
             ],
         },
     ];
+    if (facts.runwayDays !== undefined) {
+        const tone: StatusTone = facts.runwayDays < 3 ? "error" : facts.runwayDays < 7 ? "warning" : "text";
+        segments.push({
+            id: "runway",
+            priority: 45,
+            parts: [
+                { text: formatRunway(facts.runwayDays), tone },
+                { text: " left", tone: "dim" },
+            ],
+        });
+    }
     if (facts.cacheHit !== undefined) {
         const tone: StatusTone = facts.cacheHit >= 0.9 ? "success" : facts.cacheHit >= 0.75 ? "warning" : "error";
         segments.push({
@@ -128,6 +207,12 @@ function clamp(value: unknown, fallback: number, min: number, max: number): numb
     return Math.min(max, Math.max(min, Math.round(value)));
 }
 
+/** A USD threshold: any finite non-negative number, kept as written so cents survive. */
+function amount(value: unknown, fallback: number): number {
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return fallback;
+    return value;
+}
+
 /**
  * `inferhub.statusline` in pi's settings. Unknown keys and wrong types fall back to the defaults rather than
  * failing the extension, and a settings read that throws is not worth a crash either.
@@ -140,6 +225,8 @@ export function readStatusConfig(settings: unknown): StatusConfig {
         range,
         intervalMs: clamp(raw.intervalMs, DEFAULTS.intervalMs, MIN_INTERVAL_MS, MAX_INTERVAL_MS),
         maxWidth: clamp(raw.maxWidth, DEFAULTS.maxWidth, MIN_WIDTH, MAX_WIDTH),
+        lowBalanceUsd: amount(raw.lowBalanceUsd, DEFAULTS.lowBalanceUsd),
+        highSpendUsd: amount(raw.highSpendUsd, DEFAULTS.highSpendUsd),
     };
 }
 
@@ -162,6 +249,8 @@ export type StatusSource = {
     theme: Theme;
     /** `ctx.ui.setStatus`; passing undefined clears the fact. */
     setStatus(text: string | undefined): void;
+    /** A threshold crossing is worth one notification; without this the footer only changes color. */
+    notify?(text: string, level: "warning" | "error"): void;
     /** Injected for tests; the real poller uses the global fetch. */
     send?: typeof fetch;
 };
@@ -176,16 +265,19 @@ export function startStatusLine(source: StatusSource): StatusRunner {
     let lastPoll = 0;
     let note = "the first poll has not answered yet";
     let pending: Promise<void> | undefined;
+    const alerts = { lowBalance: false, highSpend: false };
 
     async function poll(): Promise<void> {
         try {
             const facts = await loadStatus({ apiKey: source.apiKey, range: source.config.range, send: source.send });
             if (stopped) return;
-            const next = renderStatusLine(statusSegments(facts), {
+            for (const alert of budgetAlerts(facts, source.config, alerts)) source.notify?.(alert.text, alert.level);
+            const segments = statusSegments(facts, source.config);
+            const next = renderStatusLine(segments, {
                 theme: source.theme,
                 maxWidth: source.config.maxWidth,
             });
-            note = `${plainStatusLine(statusSegments(facts))} (fetched ${Math.round((Date.now() - facts.fetchedAt) / 1000)}s ago)`;
+            note = `${plainStatusLine(segments)} (fetched ${Math.round((Date.now() - facts.fetchedAt) / 1000)}s ago)`;
             if (next === line) return;
             line = next;
             source.setStatus(next);

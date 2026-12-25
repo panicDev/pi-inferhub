@@ -4,6 +4,7 @@ import { describe, it } from "vitest";
 import { stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import {
+    budgetAlerts,
     plainStatusLine,
     readStatusConfig,
     renderStatusLine,
@@ -75,6 +76,90 @@ describe("statusSegments", () => {
     });
 });
 
+describe("budget thresholds", () => {
+    const tonesFor = (facts: StatusFacts, thresholds: Parameters<typeof statusSegments>[1]) => {
+        const recorded = recordingTheme();
+        renderStatusLine(statusSegments(facts, thresholds), { theme: recorded.theme, maxWidth: 200 });
+        return recorded.tones;
+    };
+
+    it("leaves the colors alone when no threshold is set", () => {
+        const tones = tonesFor(FACTS, {});
+        assert.equal(tones.find((entry) => entry.text === "$42.50")?.tone, "text");
+        assert.equal(tones.find((entry) => entry.text === "$8.25")?.tone, "text");
+    });
+
+    it("paints the balance and the spend red at or past their thresholds", () => {
+        const low = tonesFor(FACTS, { lowBalanceUsd: 50 });
+        assert.equal(low.find((entry) => entry.text === "$42.50")?.tone, "error");
+        assert.equal(low.find((entry) => entry.text === "$8.25")?.tone, "text");
+
+        const high = tonesFor(FACTS, { highSpendUsd: 8.25 });
+        assert.equal(high.find((entry) => entry.text === "$42.50")?.tone, "text");
+        assert.equal(high.find((entry) => entry.text === "$8.25")?.tone, "error");
+    });
+
+    it("paints the balance amber between the threshold and twice the threshold", () => {
+        const balanceTone = (lowBalanceUsd: number) =>
+            tonesFor(FACTS, { lowBalanceUsd }).find((entry) => entry.text === "$42.50")?.tone;
+        assert.equal(balanceTone(50), "error");
+        assert.equal(balanceTone(42.5), "error", "at the threshold is red");
+        assert.equal(balanceTone(42.49), "warning", "just above the threshold is amber");
+        assert.equal(balanceTone(21.25), "warning", "exactly twice the threshold is still amber");
+        assert.equal(balanceTone(20), "text", "beyond twice the threshold is normal");
+    });
+
+    it("notifies once per crossing and re-arms after the number recovers", () => {
+        const state = { lowBalance: false, highSpend: false };
+        const thresholds = { lowBalanceUsd: 50, highSpendUsd: 8 };
+
+        const first = budgetAlerts(FACTS, thresholds, state);
+        assert.deepEqual(
+            first.map((alert) => alert.level),
+            ["error", "warning"],
+        );
+        assert.match(first[0]!.text, /\$42\.50.*\$50\.00/);
+        assert.match(first[1]!.text, /7d spend \$8\.25.*\$8\.00/);
+
+        assert.deepEqual(budgetAlerts(FACTS, thresholds, state), [], "a still-low balance does not repeat");
+        assert.deepEqual(budgetAlerts({ ...FACTS, balanceMicros: 100_000_000 }, thresholds, state), []);
+        assert.equal(budgetAlerts(FACTS, thresholds, state).length, 1, "crossing again after recovery notifies again");
+    });
+});
+
+describe("runway segment", () => {
+    it("shows the days left at the range's burn after the spend", () => {
+        assert.equal(
+            plain({ ...FACTS, runwayDays: 36.06 }),
+            "$42.50 · 7d $8.25 · ~36d left · CH 93% · 6.3% fail · ses $0.13",
+        );
+    });
+
+    it("tints a short runway by how close the end is", () => {
+        const tonesFor = (days: number) => {
+            const recorded = recordingTheme();
+            renderStatusLine(statusSegments({ ...FACTS, runwayDays: days }), {
+                theme: recorded.theme,
+                maxWidth: 200,
+            });
+            return recorded.tones;
+        };
+        assert.equal(tonesFor(36).find((entry) => entry.text === "~36d")?.tone, "text");
+        assert.equal(tonesFor(5).find((entry) => entry.text === "~5.0d")?.tone, "warning");
+        assert.equal(tonesFor(1.5).find((entry) => entry.text === "~1.5d")?.tone, "error");
+    });
+
+    it("drops the session first and the runway second when the line is narrow", () => {
+        const { theme } = recordingTheme();
+        const segments = statusSegments({ ...FACTS, runwayDays: 36.06 });
+        assert.equal(
+            renderStatusLine(segments, { theme, maxWidth: 56 }),
+            "$42.50 · 7d $8.25 · ~36d left · CH 93% · 6.3% fail",
+        );
+        assert.equal(renderStatusLine(segments, { theme, maxWidth: 40 }), "$42.50 · 7d $8.25 · CH 93% · 6.3% fail");
+    });
+});
+
 describe("renderStatusLine", () => {
     const at = (maxWidth: number, facts: StatusFacts = FACTS) => {
         const { theme } = recordingTheme();
@@ -109,6 +194,8 @@ describe("readStatusConfig", () => {
                 range: "7d",
                 intervalMs: 60_000,
                 maxWidth: 56,
+                lowBalanceUsd: 0,
+                highSpendUsd: 0,
             });
         }
     });
@@ -116,10 +203,34 @@ describe("readStatusConfig", () => {
     it("reads what the user set", () => {
         assert.deepEqual(
             readStatusConfig({
-                inferhub: { statusline: { enabled: false, range: "30d", intervalMs: 90_000, maxWidth: 40 } },
+                inferhub: {
+                    statusline: {
+                        enabled: false,
+                        range: "30d",
+                        intervalMs: 90_000,
+                        maxWidth: 40,
+                        lowBalanceUsd: 5.5,
+                        highSpendUsd: 25,
+                    },
+                },
             }),
-            { enabled: false, range: "30d", intervalMs: 90_000, maxWidth: 40 },
+            {
+                enabled: false,
+                range: "30d",
+                intervalMs: 90_000,
+                maxWidth: 40,
+                lowBalanceUsd: 5.5,
+                highSpendUsd: 25,
+            },
         );
+    });
+
+    it("treats a negative or non-numeric threshold as off", () => {
+        for (const bad of [-1, "5", null, Number.NaN, Number.POSITIVE_INFINITY]) {
+            const config = readStatusConfig({ inferhub: { statusline: { lowBalanceUsd: bad, highSpendUsd: bad } } });
+            assert.equal(config.lowBalanceUsd, 0);
+            assert.equal(config.highSpendUsd, 0);
+        }
     });
 
     it("clamps a poll that would hammer the API or a width a footer cannot hold", () => {
@@ -164,7 +275,7 @@ function runner(send: typeof fetch, overrides: Partial<Parameters<typeof startSt
     const published: (string | undefined)[] = [];
     const status = startStatusLine({
         apiKey: "test",
-        config: { enabled: true, range: "7d", intervalMs: 600_000, maxWidth: 56 },
+        config: { enabled: true, range: "7d", intervalMs: 600_000, maxWidth: 56, lowBalanceUsd: 0, highSpendUsd: 0 },
         theme: recordingTheme().theme,
         setStatus: (text) => published.push(text),
         send,
@@ -179,10 +290,10 @@ describe("startStatusLine", () => {
         const { status, published } = runner(send);
         try {
             await status.refresh();
-            assert.deepEqual(published, ["$42.50 · 7d $8.25 · CH 93% · 6.3% fail · ses $0.13"]);
+            assert.deepEqual(published, ["$42.50 · 7d $8.25 · ~36d left · CH 93% · 6.3% fail"]);
             assert.match(
                 status.report(),
-                /^\$42\.50 · 7d \$8\.25 · CH 93% · 6\.3% fail · ses \$0\.13 \(fetched \d+s ago\)$/,
+                /^\$42\.50 · 7d \$8\.25 · ~36d left · CH 93% · 6\.3% fail · ses \$0\.13 \(fetched \d+s ago\)$/,
             );
         } finally {
             status.stop();
@@ -219,7 +330,32 @@ describe("startStatusLine", () => {
         const { status, published } = runner(send);
         try {
             await status.refresh();
-            assert.deepEqual(published, ["$42.50 · 7d $8.25 · 6.3% fail · ses $0.13"]);
+            assert.deepEqual(published, ["$42.50 · 7d $8.25 · ~36d left · 6.3% fail · ses $0.13"]);
+        } finally {
+            status.stop();
+        }
+    });
+
+    it("notifies once when a poll crosses a threshold", async () => {
+        const { send } = serveStatus();
+        const notes: { text: string; level: string }[] = [];
+        const { status } = runner(send, {
+            config: {
+                enabled: true,
+                range: "7d",
+                intervalMs: 600_000,
+                maxWidth: 56,
+                lowBalanceUsd: 50,
+                highSpendUsd: 0,
+            },
+            notify: (text, level) => notes.push({ text, level }),
+        });
+        try {
+            await status.refresh();
+            await status.refresh(true);
+            assert.equal(notes.length, 1, "one notification for two polls below the threshold");
+            assert.equal(notes[0]!.level, "error");
+            assert.match(notes[0]!.text, /balance \$42\.50/);
         } finally {
             status.stop();
         }

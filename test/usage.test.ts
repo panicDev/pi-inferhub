@@ -10,9 +10,11 @@ import {
     parseLogs,
     parseRate,
     requestHitRate,
+    runwayDays,
     totalRows,
+    windowElapsedMs,
 } from "../src/usage-api.ts";
-import { formatCount, formatIdr, formatMillis, formatTokens, formatUsd } from "../src/usage-format.ts";
+import { formatCount, formatIdr, formatMillis, formatRunway, formatTokens, formatUsd } from "../src/usage-format.ts";
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), "utf8"));
 const micros = (usd: string) => Math.round(Number(usd) * 1_000_000);
@@ -182,5 +184,52 @@ describe("parseLogs", () => {
         assert.equal(parsed.ok, false);
         assert.equal(parsed.httpStatus, failed.http_status);
         assert.equal(parsed.failure?.code, failed.failure.code);
+    });
+});
+
+describe("runwayDays", () => {
+    it("projects days left from the balance and the window's burn", () => {
+        assert.equal(runwayDays(42_500_000, 8_250_000, 7 * 86_400_000), (42.5 / 8.25) * 7);
+    });
+
+    it("has nothing to project without spend or elapsed time", () => {
+        assert.equal(runwayDays(42_500_000, 0, 7 * 86_400_000), undefined);
+        assert.equal(runwayDays(42_500_000, 8_250_000, 0), undefined);
+        assert.equal(runwayDays(42_500_000, 8_250_000, Number.NaN), undefined);
+    });
+
+    it("reads a zero balance as zero days, not as missing", () => {
+        assert.equal(runwayDays(0, 8_250_000, 86_400_000), 0);
+    });
+});
+
+describe("windowElapsedMs", () => {
+    it("uses the window's own boundaries when the response carries them", () => {
+        const window = { since: "2025-03-14T00:00:00Z", until: "2025-03-14T06:00:00Z" };
+        assert.equal(windowElapsedMs(window, "today"), 6 * 3_600_000, "today at 06:00 is six hours, not a full day");
+    });
+
+    it("falls back to the nominal range length when a boundary is missing or backwards", () => {
+        assert.equal(windowElapsedMs({}, "7d"), 7 * 86_400_000);
+        assert.equal(
+            windowElapsedMs({ since: "2025-03-14T06:00:00Z" }, "24h", Date.parse("2025-03-14T12:00:00Z")),
+            6 * 3_600_000,
+        );
+        assert.equal(
+            windowElapsedMs({ since: "2025-03-14T06:00:00Z", until: "2025-03-14T05:00:00Z" }, "30d"),
+            30 * 86_400_000,
+        );
+    });
+});
+
+describe("formatRunway", () => {
+    it("keeps decimals below ten days and whole days above", () => {
+        assert.equal(formatRunway(0.4), "<1d");
+        assert.equal(formatRunway(1.54), "~1.5d");
+        assert.equal(formatRunway(5), "~5.0d");
+        assert.equal(formatRunway(36.06), "~36d");
+        assert.equal(formatRunway(400), "~1.1y");
+        assert.equal(formatRunway(5000), ">10y");
+        assert.equal(formatRunway(Number.NaN), "?");
     });
 });

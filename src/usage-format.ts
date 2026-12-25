@@ -19,6 +19,16 @@ export function formatUsd(micros: number): string {
     return `$${Math.round(value).toLocaleString("en-US")}`;
 }
 
+/** Days left at the current burn: hours matter below a day, days below ten, years once the number gets silly. */
+export function formatRunway(days: number): string {
+    if (!Number.isFinite(days)) return "?";
+    if (days < 1) return "<1d";
+    if (days < 10) return `~${days.toFixed(1)}d`;
+    if (days < 365) return `~${Math.round(days)}d`;
+    const years = days / 365;
+    return years >= 10 ? ">10y" : `~${years.toFixed(1)}y`;
+}
+
 /**
  * The same micro-USDC at `idrPerUsd`, written the Indonesian way: a dot every three digits. Rupiah has no
  * cents in practice, but a single request costs a fraction of one, so below a rupiah two decimals stay.
