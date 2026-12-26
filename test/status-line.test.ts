@@ -20,9 +20,6 @@ const FACTS: StatusFacts = {
     fetchedAt: Date.UTC(2025, 2, 14, 9, 30, 0),
     balanceMicros: 42_500_000,
     spendMicros: 8_250_000,
-    sessionMicros: 125_000,
-    cacheHit: 0.9318181818181818,
-    failureRate: 250 / 4_000,
 };
 
 /** A theme that returns the text and records the tone it was asked for. */
@@ -41,38 +38,22 @@ function recordingTheme() {
 const plain = (facts: StatusFacts) => plainStatusLine(statusSegments(facts));
 
 describe("statusSegments", () => {
-    it("reads the account in the order the footer shows it", () => {
-        assert.equal(plain(FACTS), "$42.50 · 7d $8.25 · CH 93% · 6.3% fail · ses $0.13");
+    it("reads balance and the window's actual spend", () => {
+        assert.equal(plain(FACTS), "IH $42.50 · $8.25 7d");
     });
 
-    it("keeps the precision a small rate needs and rounds a large one", () => {
-        assert.equal(
-            plain({ ...FACTS, cacheHit: 0.9, failureRate: 0.0042 }),
-            "$42.50 · 7d $8.25 · CH 90% · 0.4% fail · ses $0.13",
-        );
+    it("prints rupiah when the account carries a rate", () => {
+        const line = plainStatusLine(statusSegments({ ...FACTS, idrPerUsd: 16_000 }, { currency: "idr" }));
+        assert.equal(line, "IH Rp680.000 · Rp132.000 7d");
     });
 
-    it("drops a fact the API did not answer instead of printing a zero", () => {
-        const bare = plain({ ...FACTS, cacheHit: undefined, failureRate: undefined, sessionMicros: undefined });
-        assert.equal(bare, "$42.50 · 7d $8.25");
-        assert.equal(plain({ ...FACTS, sessionMicros: 0 }), "$42.50 · 7d $8.25 · CH 93% · 6.3% fail");
+    it("falls back to dollars when the rate is unknown", () => {
+        assert.equal(plainStatusLine(statusSegments(FACTS, { currency: "idr" })), "IH $42.50 · $8.25 7d");
     });
 
-    it("colors a rate by whether it is good news", () => {
-        const healthy = recordingTheme();
-        renderStatusLine(statusSegments(FACTS), { theme: healthy.theme, maxWidth: 200 });
-        const cache = healthy.tones.find((entry) => entry.text === "93%");
-        const failures = healthy.tones.find((entry) => entry.text === "6.3%");
-        assert.equal(cache?.tone, "success");
-        assert.equal(failures?.tone, "warning");
-
-        const unhealthy = recordingTheme();
-        renderStatusLine(statusSegments({ ...FACTS, cacheHit: 0.4, failureRate: 0.3 }), {
-            theme: unhealthy.theme,
-            maxWidth: 200,
-        });
-        assert.equal(unhealthy.tones.find((entry) => entry.text === "40%")?.tone, "error");
-        assert.equal(unhealthy.tones.find((entry) => entry.text === "30%")?.tone, "error");
+    it("uses dollars unless the currency setting says rupiah", () => {
+        const facts = { ...FACTS, idrPerUsd: 16_000 };
+        assert.equal(plainStatusLine(statusSegments(facts)), "IH $42.50 · $8.25 7d");
     });
 });
 
@@ -127,39 +108,6 @@ describe("budget thresholds", () => {
     });
 });
 
-describe("runway segment", () => {
-    it("shows the days left at the range's burn after the spend", () => {
-        assert.equal(
-            plain({ ...FACTS, runwayDays: 36.06 }),
-            "$42.50 · 7d $8.25 · ~36d left · CH 93% · 6.3% fail · ses $0.13",
-        );
-    });
-
-    it("tints a short runway by how close the end is", () => {
-        const tonesFor = (days: number) => {
-            const recorded = recordingTheme();
-            renderStatusLine(statusSegments({ ...FACTS, runwayDays: days }), {
-                theme: recorded.theme,
-                maxWidth: 200,
-            });
-            return recorded.tones;
-        };
-        assert.equal(tonesFor(36).find((entry) => entry.text === "~36d")?.tone, "text");
-        assert.equal(tonesFor(5).find((entry) => entry.text === "~5.0d")?.tone, "warning");
-        assert.equal(tonesFor(1.5).find((entry) => entry.text === "~1.5d")?.tone, "error");
-    });
-
-    it("drops the session first and the runway second when the line is narrow", () => {
-        const { theme } = recordingTheme();
-        const segments = statusSegments({ ...FACTS, runwayDays: 36.06 });
-        assert.equal(
-            renderStatusLine(segments, { theme, maxWidth: 56 }),
-            "$42.50 · 7d $8.25 · ~36d left · CH 93% · 6.3% fail",
-        );
-        assert.equal(renderStatusLine(segments, { theme, maxWidth: 40 }), "$42.50 · 7d $8.25 · CH 93% · 6.3% fail");
-    });
-});
-
 describe("renderStatusLine", () => {
     const at = (maxWidth: number, facts: StatusFacts = FACTS) => {
         const { theme } = recordingTheme();
@@ -168,15 +116,12 @@ describe("renderStatusLine", () => {
         return line;
     };
 
-    it("keeps every fact when the line fits", () => {
-        assert.equal(at(50), "$42.50 · 7d $8.25 · CH 93% · 6.3% fail · ses $0.13");
+    it("keeps both facts when the line fits", () => {
+        assert.equal(at(50), "IH $42.50 · $8.25 7d");
     });
 
-    it("drops the least important fact first and the balance never", () => {
-        assert.equal(at(49), "$42.50 · 7d $8.25 · CH 93% · 6.3% fail");
-        assert.equal(at(26), "$42.50 · 7d $8.25 · CH 93%");
-        assert.equal(at(17), "$42.50 · 7d $8.25");
-        assert.equal(at(16), "$42.50", "the balance is the last thing to go");
+    it("drops the spend before the balance when the line is narrow", () => {
+        assert.equal(at(16), "IH $42.50");
     });
 
     it("truncates rather than overflowing when even the balance is too wide", () => {
@@ -196,6 +141,7 @@ describe("readStatusConfig", () => {
                 maxWidth: 56,
                 lowBalanceUsd: 0,
                 highSpendUsd: 0,
+                currency: "usd",
             });
         }
     });
@@ -211,6 +157,7 @@ describe("readStatusConfig", () => {
                         maxWidth: 40,
                         lowBalanceUsd: 5.5,
                         highSpendUsd: 25,
+                        currency: "idr",
                     },
                 },
             }),
@@ -221,8 +168,13 @@ describe("readStatusConfig", () => {
                 maxWidth: 40,
                 lowBalanceUsd: 5.5,
                 highSpendUsd: 25,
+                currency: "idr",
             },
         );
+    });
+
+    it("ignores a currency it does not know", () => {
+        assert.equal(readStatusConfig({ inferhub: { statusline: { currency: "eur" } } }).currency, "usd");
     });
 
     it("treats a negative or non-numeric threshold as off", () => {
@@ -250,18 +202,15 @@ describe("readStatusConfig", () => {
 function serveStatus(overrides: Record<string, unknown> = {}) {
     const routes: Record<string, unknown> = {
         "/me/usage": fixture("account"),
-        "/usage/logs": fixture("logs"),
-        "/usage/logs?status=error": fixture("failures"),
-        "/usage/cache-stats": fixture("cache"),
+        "/topups": fixture("topups"),
         ...overrides,
     };
     const calls: string[] = [];
     const send = (async (input: string | URL) => {
         const url = new URL(String(input));
         const path = url.pathname.replace(/^\/api/, "").replace(/^\/v1/, "");
-        const key = url.searchParams.get("status") === "error" ? `${path}?status=error` : path;
-        calls.push(key);
-        const body = routes[key];
+        calls.push(path);
+        const body = routes[path];
         if (body instanceof Error) throw body;
         return new Response(JSON.stringify(body ?? {}), {
             status: 200,
@@ -271,11 +220,21 @@ function serveStatus(overrides: Record<string, unknown> = {}) {
     return { send, calls };
 }
 
+const CONFIG = {
+    enabled: true,
+    range: "7d" as const,
+    intervalMs: 600_000,
+    maxWidth: 56,
+    lowBalanceUsd: 0,
+    highSpendUsd: 0,
+    currency: "usd" as const,
+};
+
 function runner(send: typeof fetch, overrides: Partial<Parameters<typeof startStatusLine>[0]> = {}) {
     const published: (string | undefined)[] = [];
     const status = startStatusLine({
         apiKey: "test",
-        config: { enabled: true, range: "7d", intervalMs: 600_000, maxWidth: 56, lowBalanceUsd: 0, highSpendUsd: 0 },
+        config: CONFIG,
         theme: recordingTheme().theme,
         setStatus: (text) => published.push(text),
         send,
@@ -285,16 +244,24 @@ function runner(send: typeof fetch, overrides: Partial<Parameters<typeof startSt
 }
 
 describe("startStatusLine", () => {
-    it("publishes the account once and reports it in plain text", async () => {
+    it("publishes balance and spend once and reports them in plain text", async () => {
         const { send } = serveStatus();
         const { status, published } = runner(send);
         try {
             await status.refresh();
-            assert.deepEqual(published, ["$42.50 · 7d $8.25 · ~36d left · CH 93% · 6.3% fail"]);
-            assert.match(
-                status.report(),
-                /^\$42\.50 · 7d \$8\.25 · ~36d left · CH 93% · 6\.3% fail · ses \$0\.13 \(fetched \d+s ago\)$/,
-            );
+            assert.deepEqual(published, ["IH $42.50 · $8.25 7d"]);
+            assert.match(status.report(), /^IH \$42\.50 · \$8\.25 7d \(fetched \d+s ago\)$/);
+        } finally {
+            status.stop();
+        }
+    });
+
+    it("reads rupiah when the currency setting says so", async () => {
+        const { send } = serveStatus();
+        const { status, published } = runner(send, { config: { ...CONFIG, currency: "idr" } });
+        try {
+            await status.refresh();
+            assert.deepEqual(published, ["IH Rp680.000 · Rp132.000 7d"]);
         } finally {
             status.stop();
         }
@@ -307,7 +274,7 @@ describe("startStatusLine", () => {
             await status.refresh();
             await status.refresh(true);
             assert.equal(published.length, 1, "one publish for two identical polls");
-            assert.equal(calls.length, 8, "both polls still asked the API");
+            assert.equal(calls.length, 4, "both polls still asked the API");
         } finally {
             status.stop();
         }
@@ -325,12 +292,12 @@ describe("startStatusLine", () => {
         }
     });
 
-    it("keeps the balance when only a rate endpoint is down", async () => {
-        const { send } = serveStatus({ "/usage/cache-stats": new Error("502 Bad Gateway on /usage/cache-stats") });
-        const { status, published } = runner(send);
+    it("keeps the balance in dollars when the top-up endpoint fails", async () => {
+        const { send } = serveStatus({ "/topups": new Error("502 Bad Gateway on /topups") });
+        const { status, published } = runner(send, { config: { ...CONFIG, currency: "idr" } });
         try {
             await status.refresh();
-            assert.deepEqual(published, ["$42.50 · 7d $8.25 · ~36d left · 6.3% fail · ses $0.13"]);
+            assert.deepEqual(published, ["IH $42.50 · $8.25 7d"]);
         } finally {
             status.stop();
         }
@@ -340,14 +307,7 @@ describe("startStatusLine", () => {
         const { send } = serveStatus();
         const notes: { text: string; level: string }[] = [];
         const { status } = runner(send, {
-            config: {
-                enabled: true,
-                range: "7d",
-                intervalMs: 600_000,
-                maxWidth: 56,
-                lowBalanceUsd: 50,
-                highSpendUsd: 0,
-            },
+            config: { ...CONFIG, lowBalanceUsd: 50 },
             notify: (text, level) => notes.push({ text, level }),
         });
         try {
@@ -367,9 +327,9 @@ describe("startStatusLine", () => {
         try {
             await status.refresh();
             await status.refresh();
-            assert.equal(calls.length, 4, "four requests, not eight");
+            assert.equal(calls.length, 2, "two requests, not four");
             await status.refresh(true);
-            assert.equal(calls.length, 8, "an explicit status check always asks");
+            assert.equal(calls.length, 4, "an explicit status check always asks");
         } finally {
             status.stop();
         }

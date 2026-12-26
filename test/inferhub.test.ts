@@ -127,13 +127,11 @@ function hostContext(mode: "tui" | "print" = "tui", apiKey: string | null = "tes
     };
 }
 
-/** Serves the four endpoints a status poll asks, from the same fixtures the dashboard uses. */
+/** Serves the two endpoints a status poll asks, from the same fixtures the dashboard uses. */
 function serveStatus(overrides: Record<string, unknown> = {}): { urls: string[] } {
     const routes: Record<string, unknown> = {
         "/me/usage": fixture("account"),
-        "/usage/logs": fixture("logs"),
-        "/usage/logs?status=error": fixture("failures"),
-        "/usage/cache-stats": fixture("cache"),
+        "/topups": fixture("topups"),
         ...overrides,
     };
     const urls: string[] = [];
@@ -480,8 +478,7 @@ describe("status line", () => {
     };
 
     /** The first poll is background work, so the assertion has to wait for it. */
-    const published = (host: Host) =>
-        vi.waitFor(() => assert.deepEqual(host.statuses, ["$42.50 · 7d $8.25 · ~36d left · CH 93% · 6.3% fail"]));
+    const published = (host: Host) => vi.waitFor(() => assert.deepEqual(host.statuses, ["IH $42.50 · $8.25 7d"]));
 
     it("publishes the account to the footer when the session starts", async () => {
         serveStatus();
@@ -519,12 +516,12 @@ describe("status line", () => {
         settings = { inferhub: { statusline: { range: "30d" } } };
         const served = serveStatus();
         await session(hostContext().ctx);
-        await vi.waitFor(() => assert.equal(served.urls.length, 4));
+        await vi.waitFor(() => assert.equal(served.urls.length, 2));
         const asked = served.urls.map((href) => {
             const url = new URL(href);
             return url.searchParams.get("range") ?? url.searchParams.get("window");
         });
-        assert.deepEqual(asked, ["30d", "30d", "30d", "30d"]);
+        assert.deepEqual(asked, ["30d", null]);
     });
 
     it("clears the fact when the session shuts down", async () => {
@@ -560,7 +557,7 @@ describe("status line", () => {
         await published(host);
         await installed.command.handler("status", host.ctx);
         assert.equal(host.notifications.length, 1);
-        assert.match(host.notifications[0]!.message, /^\$42\.50 · 7d \$8\.25 · ~36d left · CH 93% · 6\.3% fail/);
+        assert.match(host.notifications[0]!.message, /^IH \$42\.50 · \$8\.25 7d/);
         assert.equal(host.notifications[0]!.type, "info");
     });
 

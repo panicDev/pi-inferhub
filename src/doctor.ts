@@ -52,7 +52,7 @@ const PROBES: Probe[] = [
     { label: "/api/combos", url: () => `${MANAGEMENT_URL}/combos` },
 ];
 
-const STATUS_KEYS = ["enabled", "range", "intervalMs", "maxWidth", "lowBalanceUsd", "highSpendUsd"];
+const STATUS_KEYS = ["enabled", "range", "intervalMs", "maxWidth", "lowBalanceUsd", "highSpendUsd", "currency"];
 
 function record(value: unknown): Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -139,6 +139,9 @@ export function settingsNotes(settings: unknown): string[] {
         if (key in raw && (typeof value !== "number" || !Number.isFinite(value) || value < 0)) {
             notes.push(`${key} is not a non-negative number; using ${config[key]}`);
         }
+    }
+    if ("currency" in raw && raw.currency !== "usd" && raw.currency !== "idr") {
+        notes.push(`currency ${JSON.stringify(raw.currency)} is not usd or idr; using ${config.currency}`);
     }
     return notes;
 }

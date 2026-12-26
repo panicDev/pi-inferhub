@@ -8,7 +8,7 @@
 
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import { formatRunway, formatUsd } from "./usage-format.ts";
+import { formatIdr, formatUsd } from "./usage-format.ts";
 import { loadStatus, RANGES, type Range, type StatusFacts } from "./usage-api.ts";
 
 export type { StatusFacts };
@@ -20,6 +20,8 @@ export type StatusPart = { text: string; tone: StatusTone };
 /** One fact about the account: parts share a segment because they share a slot in the line. */
 export type StatusSegment = { id: string; parts: StatusPart[]; priority: number };
 
+export type StatusCurrency = "usd" | "idr";
+
 export type StatusConfig = {
     enabled: boolean;
     range: Range;
@@ -30,6 +32,8 @@ export type StatusConfig = {
     lowBalanceUsd: number;
     /** Warn when the selected range's spend reaches this many USD; 0 turns the warning off. */
     highSpendUsd: number;
+    /** Which currency the line prints in; rupiah falls back to dollars when the account has no rate. */
+    currency: StatusCurrency;
 };
 
 export type StatusThresholds = Pick<StatusConfig, "lowBalanceUsd" | "highSpendUsd">;
@@ -41,6 +45,7 @@ const DEFAULTS: StatusConfig = {
     maxWidth: 56,
     lowBalanceUsd: 0,
     highSpendUsd: 0,
+    currency: "usd",
 };
 export const MIN_INTERVAL_MS = 15_000;
 export const MAX_INTERVAL_MS = 600_000;
@@ -50,10 +55,11 @@ const SEPARATOR = " · ";
 /** A settle right after a poll must not buy the same numbers again. */
 const MIN_GAP_MS = 5_000;
 
-/** `93.2%` and `6.25%` both read at the precision that matters for their size. */
-function percent(fraction: number): string {
-    const value = 100 * fraction;
-    return value >= 10 ? `${Math.round(value)}%` : `${value.toFixed(1)}%`;
+export type StatusOptions = Partial<StatusThresholds> & { currency?: StatusCurrency };
+
+/** Rupiah needs the rate, so an account without one reads in dollars rather than showing an invented rate. */
+function money(micros: number, idrPerUsd: number | undefined, currency: StatusCurrency | undefined): string {
+    return currency === "idr" && idrPerUsd !== undefined ? formatIdr(micros, idrPerUsd) : formatUsd(micros);
 }
 
 function thresholdMicros(usd: number | undefined): number | undefined {
@@ -109,68 +115,27 @@ function balanceTone(micros: number, lowBalanceUsd: number | undefined): StatusT
     return micros <= limit * 2 ? "warning" : "text";
 }
 
-export function statusSegments(facts: StatusFacts, thresholds: Partial<StatusThresholds> = {}): StatusSegment[] {
-    const balance = balanceTone(facts.balanceMicros, thresholds.lowBalanceUsd);
-    const spendTone: StatusTone = breached(facts.spendMicros, thresholds.highSpendUsd, "high") ? "error" : "text";
-    const segments: StatusSegment[] = [
+export function statusSegments(facts: StatusFacts, options: StatusOptions = {}): StatusSegment[] {
+    const balance = balanceTone(facts.balanceMicros, options.lowBalanceUsd);
+    const spendTone: StatusTone = breached(facts.spendMicros, options.highSpendUsd, "high") ? "error" : "text";
+    return [
         {
             id: "balance",
             priority: 100,
-            parts: [{ text: formatUsd(facts.balanceMicros), tone: balance }],
+            parts: [
+                { text: "IH ", tone: "dim" },
+                { text: money(facts.balanceMicros, facts.idrPerUsd, options.currency), tone: balance },
+            ],
         },
         {
             id: "spend",
             priority: 80,
             parts: [
-                { text: `${facts.range} `, tone: "dim" },
-                { text: formatUsd(facts.spendMicros), tone: spendTone },
+                { text: money(facts.spendMicros, facts.idrPerUsd, options.currency), tone: spendTone },
+                { text: ` ${facts.range}`, tone: "dim" },
             ],
         },
     ];
-    if (facts.runwayDays !== undefined) {
-        const tone: StatusTone = facts.runwayDays < 3 ? "error" : facts.runwayDays < 7 ? "warning" : "text";
-        segments.push({
-            id: "runway",
-            priority: 45,
-            parts: [
-                { text: formatRunway(facts.runwayDays), tone },
-                { text: " left", tone: "dim" },
-            ],
-        });
-    }
-    if (facts.cacheHit !== undefined) {
-        const tone: StatusTone = facts.cacheHit >= 0.9 ? "success" : facts.cacheHit >= 0.75 ? "warning" : "error";
-        segments.push({
-            id: "cache",
-            priority: 60,
-            parts: [
-                { text: "CH ", tone: "dim" },
-                { text: percent(facts.cacheHit), tone },
-            ],
-        });
-    }
-    if (facts.failureRate !== undefined) {
-        const tone: StatusTone = facts.failureRate <= 0.05 ? "success" : facts.failureRate <= 0.1 ? "warning" : "error";
-        segments.push({
-            id: "failures",
-            priority: 50,
-            parts: [
-                { text: percent(facts.failureRate), tone },
-                { text: " fail", tone: "dim" },
-            ],
-        });
-    }
-    if (facts.sessionMicros !== undefined && facts.sessionMicros > 0) {
-        segments.push({
-            id: "session",
-            priority: 40,
-            parts: [
-                { text: "ses ", tone: "dim" },
-                { text: formatUsd(facts.sessionMicros), tone: "text" },
-            ],
-        });
-    }
-    return segments;
 }
 
 function paint(segment: StatusSegment, theme: Theme): string {
@@ -227,6 +192,7 @@ export function readStatusConfig(settings: unknown): StatusConfig {
         maxWidth: clamp(raw.maxWidth, DEFAULTS.maxWidth, MIN_WIDTH, MAX_WIDTH),
         lowBalanceUsd: amount(raw.lowBalanceUsd, DEFAULTS.lowBalanceUsd),
         highSpendUsd: amount(raw.highSpendUsd, DEFAULTS.highSpendUsd),
+        currency: raw.currency === "idr" ? "idr" : DEFAULTS.currency,
     };
 }
 

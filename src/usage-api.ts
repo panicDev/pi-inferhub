@@ -375,48 +375,34 @@ export function runwayDays(balanceMicros: number, spendMicros: number, elapsedMs
     return (balanceMicros / spendMicros) * (elapsedMs / 86_400_000);
 }
 
-/** What a footer fact needs: the balance it protects and the three rates that explain where the money went. */
+/**
+ * What the footer line reads: the balance, what the selected range actually spent, and the rupiah rate when the
+ * account has one. Projections and rates stay in the dashboard, which reads the whole `loadUsage` payload.
+ */
 export type StatusFacts = {
     range: Range;
     fetchedAt: number;
     balanceMicros: number;
     spendMicros: number;
-    sessionMicros?: number;
-    cacheHit?: number;
-    failureRate?: number;
-    /** Days left at this range's burn, absent when there is nothing to project from. */
-    runwayDays?: number;
+    /** Rupiah per USDC from the newest paid QRIS top-up; absent until an account pays in rupiah. */
+    idrPerUsd?: number;
 };
 
 /**
- * The dashboard loads five endpoints because a screen can show what each one knows. A footer fact shows four
- * numbers, so it asks the same endpoints for one row each: the API reports its own totals beside the page, which
- * keeps this to four small responses instead of a full screen's worth.
+ * The footer line shows two numbers, so it asks two endpoints: the account for balance and spend, and the top-ups
+ * for the rupiah rate. The rate is optional — a failure leaves the line in dollars rather than dropping it.
  */
 export async function loadStatus(options: LoadOptions): Promise<StatusFacts> {
     const range = options.range;
-    const [account, page, failed, cache] = await Promise.all([
+    const [account, rate] = await Promise.all([
         request(options, `${INFERENCE_URL}/me/usage?window=${WINDOWS[range]}`).then(parseAccount),
-        request(options, `${MANAGEMENT_URL}/usage/logs?range=${range}&pageSize=1`).then(asRecord),
-        // A rate that needs a failure is optional: the balance is the fact that must survive a bad endpoint.
-        attempt(() => request(options, `${MANAGEMENT_URL}/usage/logs?range=${range}&status=error&pageSize=1`)),
-        attempt(() => request(options, `${MANAGEMENT_URL}/usage/cache-stats?range=${range}`).then(parseCache)),
+        attempt(async () => parseRate(await request(options, `${MANAGEMENT_URL}/topups`))),
     ]);
-    const rangeTotal = integer(page.rangeTotal) || account.window.requests;
-    const failures = failed.ok ? integer(asRecord(failed.value).total) : undefined;
-    const totals = cache.ok ? cache.value.totals : undefined;
     return {
         range,
         fetchedAt: Date.now(),
         balanceMicros: account.balanceMicros,
         spendMicros: account.window.spendMicros,
-        sessionMicros: account.session?.spendMicros,
-        cacheHit: totals === undefined ? undefined : hitRate(totals),
-        failureRate: failures === undefined || rangeTotal <= 0 ? undefined : failures / rangeTotal,
-        runwayDays: runwayDays(
-            account.balanceMicros,
-            account.window.spendMicros,
-            windowElapsedMs(account.window, range),
-        ),
+        idrPerUsd: rate.ok ? rate.value?.idrPerUsd : undefined,
     };
 }
